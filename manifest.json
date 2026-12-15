@@ -1,0 +1,66 @@
+{
+   "action": {
+      "default_icon": {
+         "16": "icons/icon16.png",
+         "32": "icons/icon32.png"
+      },
+      "default_title": "Open the folder view"
+   },
+   "background": {
+      "service_worker": "background.js"
+   },
+   "commands": {
+      "_execute_action": {
+         "suggested_key": {
+            "default": "Alt+Shift+E"
+         }
+      },
+      "next-file": {
+         "description": "Open the next file in the folder",
+         "suggested_key": {
+            "default": "Alt+Shift+Right"
+         }
+      },
+      "prev-file": {
+         "description": "Open the previous file in the folder",
+         "suggested_key": {
+            "default": "Alt+Shift+Left"
+         }
+      }
+   },
+   "content_scripts": [ {
+      "exclude_matches": [ "file:///*/", "file:///" ],
+      "js": [ "shared.js", "content.js" ],
+      "matches": [ "file:///*" ],
+      "run_at": "document_start"
+   }, {
+      "css": [ "listing.css" ],
+      "js": [ "shared.js", "listing.js" ],
+      "matches": [ "file:///*/", "file:///" ],
+      "run_at": "document_start"
+   } ],
+   "description": "Browse local files like in a file explorer: folder view with thumbnails, arrow keys to step through files, Markdown, CSV and music.",
+   "homepage_url": "https://github.com/lendev4/file-navigator",
+   "host_permissions": [ "file:///*" ],
+   "icons": {
+      "128": "icons/icon128.png",
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png"
+   },
+   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA5fWglHjWR8blbW4ezRVNEWh5sy6obJB26YGYaM8iMd3zxGcaWhYAOU6yc6/9lza1++UoTyfQIgoYj10Tde8uNXTrfn7SPZ3ozOd+9BwLHQFHA/jAL7m0P8HmJ+n7p9wFWEx6s6K9wn/P7j4y7c5fOt3vETkXdO/jcNWlatJWScOO5qfGzM/DNWvdp2WuHWOTG5eD9pBZEKVCRX+WOiut3SEVjdXYPJvW6jDtSOPEoVPlVrvmtqEDXocklYQemGRRHfhGqLLQxdQ2QCznxMwVR7lSJABzVq3tasBDU1+KKqAOkQI3Z/JzbQ/+q5b+g0uC8OArXpAKL3cTn417UCh6lwIDAQAB",
+   "manifest_version": 3,
+   "minimum_chrome_version": "116",
+   "name": "File Navigator",
+   "options_ui": {
+      "open_in_tab": true,
+      "page": "options.html"
+   },
+   "permissions": [ "offscreen", "storage" ],
+   "update_url": "https://clients2.google.com/service/update2/crx",
+   "version": "1.0.0",
+   "web_accessible_resources": [ {
+      "matches": [ "file:///*" ],
+      "resources": [ "viewer.html", "player.html" ]
+   } ]
+}

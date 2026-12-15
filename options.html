@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>File Navigator settings</title>
+  <link rel="icon" href="icons/icon32.png">
+  <link rel="stylesheet" href="options.css">
+</head>
+<body>
+  <main>
+    <h1><img src="icons/icon48.png" alt="" width="32" height="32"> File Navigator</h1>
+    <p class="lead">Browse local files in Chrome like in a file explorer.</p>
+
+    <section id="status" class="card status" hidden>
+      <div class="status-text">
+        <strong>File access is off.</strong>
+        Turn on <em>Allow access to file URLs</em> on the extension's details page, otherwise nothing happens on local files.
+      </div>
+      <button type="button" id="open-details" class="button primary">Open details page</button>
+    </section>
+
+    <form id="form">
+      <section class="card">
+        <h2>Order</h2>
+        <div class="row">
+          <label for="sortBy">Sort by</label>
+          <select id="sortBy" name="sortBy">
+            <option value="name">Name</option>
+            <option value="mtime">Date modified</option>
+            <option value="size">Size</option>
+          </select>
+        </div>
+        <div class="row">
+          <label for="sortDir">Direction</label>
+          <select id="sortDir" name="sortDir">
+            <option value="asc">Ascending</option>
+            <option value="desc">Descending</option>
+          </select>
+        </div>
+        <p class="hint">Names sort naturally, so <code>photo2</code> comes before <code>photo10</code>.</p>
+      </section>
+
+      <section class="card">
+        <h2>Which files</h2>
+        <div class="row">
+          <label for="grouping">Step through</label>
+          <select id="grouping" name="grouping">
+            <option value="kind">Files of the same kind</option>
+            <option value="extension">Files with the same extension</option>
+            <option value="all">All viewable files</option>
+          </select>
+        </div>
+        <p class="hint">Kinds are images, videos, audio, PDFs, text files and HTML files. "All viewable files" mixes them, but still skips files Chrome would download.</p>
+        <label class="check"><input type="checkbox" name="showHidden"> Include hidden files (names starting with a dot)</label>
+        <label class="check"><input type="checkbox" name="wrap"> Wrap around from the last file to the first</label>
+      </section>
+
+      <section class="card">
+        <h2>On screen</h2>
+        <div class="row">
+          <label for="label">Position label</label>
+          <select id="label" name="label">
+            <option value="off">Off</option>
+            <option value="brief">Briefly after moving</option>
+            <option value="always">Always</option>
+          </select>
+        </div>
+        <p class="hint">Shows e.g. "12 / 48 · photo.jpg" at the bottom of the page.</p>
+        <div class="row">
+          <label for="fileBar">Header bar on files</label>
+          <select id="fileBar" name="fileBar">
+            <option value="explorer">Only when opened from the folder view</option>
+            <option value="always">Always</option>
+            <option value="never">Never</option>
+          </select>
+        </div>
+        <p class="hint">Shows the file name, ‹ › buttons with its position in the folder, and a button back to the folder (or press <kbd>Backspace</kbd> in images and text files).</p>
+      </section>
+
+      <section class="card">
+        <h2>Slideshow</h2>
+        <div class="row">
+          <label for="slideshowSeconds">Next image after</label>
+          <select id="slideshowSeconds" name="slideshowSeconds">
+            <option value="2">2 seconds</option>
+            <option value="3">3 seconds</option>
+            <option value="5">5 seconds</option>
+            <option value="8">8 seconds</option>
+            <option value="10">10 seconds</option>
+          </select>
+        </div>
+        <p class="hint">Press <kbd>S</kbd> or <kbd>Space</kbd> on an image, or use the ▶ button in the header bar. On a video, <kbd>S</kbd> or ▶ plays all videos in the folder, each to the end.</p>
+      </section>
+
+      <section class="card">
+        <h2>Music</h2>
+        <label class="check"><input type="checkbox" name="musicPlayer"> Open audio files in the music player</label>
+        <p class="hint">Plays the whole folder, with shuffle, repeat, cover art and the track names from MP3 tags. Media keys work too. When off, audio opens in Chrome's own player.</p>
+      </section>
+
+      <section class="card">
+        <h2>Folder view</h2>
+        <label class="check"><input type="checkbox" name="folderView"> Show folders as a file explorer instead of Chrome's plain listing</label>
+        <div class="row">
+          <label for="openWith">Open files and folders with</label>
+          <select id="openWith" name="openWith">
+            <option value="double">A double-click (a click selects)</option>
+            <option value="single">A single click</option>
+          </select>
+        </div>
+        <div class="row">
+          <label for="startFolder">Start folder</label>
+          <input id="startFolder" name="startFolder" type="text" placeholder="Last folder you browsed" spellcheck="false">
+        </div>
+        <p class="hint">Where the toolbar icon and <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd> open the folder view, e.g. <code>~/Music</code> or <code>/home/me/Photos</code>. Leave it empty for the last folder you browsed. Opens now: <code id="start-folder-now">…</code></p>
+        <div class="row">
+          <label for="folderLayout">Show files as</label>
+          <select id="folderLayout" name="folderLayout">
+            <option value="auto">Grid when most files are images or videos</option>
+            <option value="list">List</option>
+            <option value="grid">Grid with thumbnails</option>
+          </select>
+        </div>
+        <p class="hint">The List / Grid switch at the top of a folder overrides this for that folder.</p>
+        <p class="hint">Folders first, file-type icons, a clickable path and a filter box. Uses the sort order and hidden-file setting above. Keys: <kbd>↑</kbd> <kbd>↓</kbd> select, <kbd>Enter</kbd> or <kbd>→</kbd> open, <kbd>Ctrl</kbd> <kbd>Enter</kbd> open in a new tab, <kbd>←</kbd> or <kbd>Backspace</kbd> parent folder, type letters to jump, <kbd>/</kbd> filter, <kbd>Esc</kbd> clear.</p>
+      </section>
+
+      <section class="card">
+        <h2>Markdown and CSV</h2>
+        <div class="row">
+          <label for="markdownView">Open Markdown files</label>
+          <select id="markdownView" name="markdownView">
+            <option value="rendered">Rendered</option>
+            <option value="source">As source text</option>
+          </select>
+        </div>
+        <div class="row">
+          <label for="csvView">Open CSV and TSV files</label>
+          <select id="csvView" name="csvView">
+            <option value="rendered">As a table</option>
+            <option value="source">As source text</option>
+          </select>
+        </div>
+        <p class="hint">A switch at the top right of each file flips between the two.</p>
+      </section>
+    </form>
+
+    <section class="card">
+      <h2>Keyboard</h2>
+      <table class="keys">
+        <tbody>
+          <tr><td><kbd>←</kbd> <kbd>→</kbd></td><td>Previous / next file in images and text files</td></tr>
+          <tr><td><kbd>Home</kbd> <kbd>End</kbd></td><td>First / last file in images</td></tr>
+          <tr><td><kbd>Backspace</kbd></td><td>Back to the folder in images and text files</td></tr>
+          <tr><td><kbd>F</kbd></td><td>Fullscreen in images and videos; it stays on while stepping</td></tr>
+          <tr><td><kbd>S</kbd> or <kbd>Space</kbd></td><td>Start / stop a slideshow in images (<kbd>Space</kbd> only in images)</td></tr>
+          <tr><td><kbd>S</kbd></td><td>Play all videos in the folder, one after the other</td></tr>
+          <tr><td><kbd>+</kbd> <kbd>−</kbd> <kbd>0</kbd> <kbd>1</kbd></td><td>Zoom in / out, fit to window, actual size in images</td></tr>
+          <tr><td><kbd>Esc</kbd></td><td>Stop the slideshow and leave fullscreen</td></tr>
+          <tr><td><kbd>Ctrl</kbd> <kbd>C</kbd></td><td>Copy the file's path (when no text is selected); for images, the image too. In the folder view, for the selected item</td></tr>
+        </tbody>
+        <tbody id="commands"></tbody>
+      </table>
+      <p class="hint">The shortcuts work everywhere, including PDFs, videos and HTML files. Chrome only lets you change them on its own shortcuts page.</p>
+      <button type="button" id="open-shortcuts" class="button">Change shortcuts</button>
+    </section>
+  </main>
+
+  <div id="saved" class="saved" role="status" aria-live="polite">Saved</div>
+
+  <script src="shared.js"></script>
+  <script src="options.js"></script>
+</body>
+</html>
