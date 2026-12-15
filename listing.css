@@ -43,6 +43,70 @@ html.fn-explorer {
   }
 }
 
+html.fn-explorer.fn-theme-minimal {
+  --fn-bg: var(--fn-minimal-bg);
+  --fn-surface: var(--fn-minimal-bg);
+  --fn-text: var(--fn-minimal-text);
+  --fn-muted: var(--fn-minimal-muted);
+  --fn-border: var(--fn-minimal-border);
+  --fn-hover: var(--fn-minimal-hover);
+  --fn-accent: var(--fn-minimal-accent);
+  --fn-selected: var(--fn-minimal-selected);
+  --fn-kbd: var(--fn-minimal-bg);
+}
+
+html.fn-explorer.fn-theme-minimal.fn-theme-light {
+  --fn-dir: #e0a526;
+  --fn-image: #2e9d6a;
+  --fn-video: #d9534f;
+  --fn-audio: #8e5cd9;
+  --fn-pdf: #e0663a;
+  --fn-text-file: #5b7fa6;
+  --fn-html: #2f8fd8;
+  --fn-other: #8a8f98;
+}
+
+html.fn-explorer.fn-theme-minimal.fn-theme-dark {
+  --fn-dir: #e8b84a;
+  --fn-image: #4cc08a;
+  --fn-video: #ec6f6a;
+  --fn-audio: #a982ec;
+  --fn-pdf: #f08358;
+  --fn-text-file: #86a6cb;
+  --fn-html: #5aa9ea;
+  --fn-other: #9da2ab;
+}
+
+html.fn-explorer.fn-theme-minimal #fn-explorer .fn-layout button[aria-pressed="true"] {
+  background: var(--fn-minimal-control);
+  box-shadow: none;
+  font-weight: 600;
+}
+
+html.fn-explorer.fn-theme-minimal.fn-no-borders #fn-explorer .fn-up,
+html.fn-explorer.fn-theme-minimal.fn-no-borders #fn-explorer .fn-filter,
+html.fn-explorer.fn-theme-minimal.fn-no-borders #fn-explorer .fn-layout,
+html.fn-explorer.fn-theme-minimal.fn-no-borders #fn-explorer kbd,
+html.fn-explorer.fn-theme-minimal.fn-no-borders #fn-explorer .fn-thumb {
+  background: var(--fn-minimal-control);
+}
+
+html.fn-explorer.fn-theme-minimal.fn-no-borders #fn-explorer .fn-up:hover:not(:disabled),
+html.fn-explorer.fn-theme-minimal.fn-no-borders #fn-explorer .fn-filter:focus,
+html.fn-explorer.fn-theme-minimal.fn-no-borders #fn-explorer .fn-layout button[aria-pressed="true"] {
+  background: var(--fn-minimal-control-active);
+}
+
+html.fn-explorer.fn-theme-minimal:not(.fn-no-borders) #fn-explorer .fn-thumb {
+  background: var(--fn-bg);
+}
+
+html.fn-explorer.fn-no-borders #fn-explorer *,
+html.fn-explorer.fn-no-borders #fn-explorer *::before,
+html.fn-explorer.fn-no-borders #fn-explorer *::after {
+  border-color: transparent !important;
+}
+
 /* Hide Chrome's listing; the view below replaces it. */
 html.fn-explorer body > :not(#fn-explorer) { display: none !important; }
 html:not(.fn-explorer) #fn-explorer { display: none; }
@@ -93,7 +157,7 @@ html.fn-explorer body {
   background: currentColor;
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 19V5M5 12l7-7 7 7'/%3E%3C/svg%3E") center / 16px no-repeat;
 }
-#fn-explorer .fn-up:hover:not(:disabled) { border-color: var(--fn-muted); }
+#fn-explorer .fn-up:hover:not(:disabled) { border-color: var(--fn-muted); background: var(--fn-hover); }
 #fn-explorer .fn-up:disabled { opacity: .35; cursor: default; }
 
 #fn-explorer .fn-crumbs {

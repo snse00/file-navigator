@@ -118,10 +118,93 @@ const DEFAULT_SETTINGS = {
   csvView: 'rendered', // rendered (a table) | source
   slideshowSeconds: 5,
   musicPlayer: true,
+  theme: 'classic', // classic | minimal
+  minimalColor: '#18181a',
+  showBorders: true,
   // Changed in the music player itself.
   playerShuffle: false,
   playerRepeat: 'off', // off | all | one
 };
+
+function normalizeHexColor(value) {
+  return typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value.trim())
+    ? value.trim().toLowerCase()
+    : DEFAULT_SETTINGS.minimalColor;
+}
+
+// Derives readable foreground, border, hover and accent tokens from one chosen
+// background hex colour so the minimal theme stays legible on any pick.
+function minimalPalette(hex) {
+  const bg = normalizeHexColor(hex);
+  const r = parseInt(bg.slice(1, 3), 16);
+  const g = parseInt(bg.slice(3, 5), 16);
+  const b = parseInt(bg.slice(5, 7), 16);
+  const lin = (c) => {
+    const s = c / 255;
+    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  };
+  const lum = 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+  const dark = lum < 0.179;
+  const text = dark ? '#ececea' : '#1d1d1b';
+  const accent = dark ? '#6f9df0' : '#2f6fdb';
+  const accentText = dark ? '#0e1420' : '#ffffff';
+  // Subtle shade steps of the chosen color for borderless UI sections/controls;
+  // near-white picks step gently darker instead so edges stay visible.
+  const controlMix = lum >= 0.75 ? '#000000' : '#ffffff';
+  const step = lum >= 0.75 ? 4 : dark ? 5 : 14;
+  const surface = `color-mix(in srgb, ${bg} ${100 - step}%, ${controlMix})`;
+  const control = `color-mix(in srgb, ${bg} ${100 - step * 2}%, ${controlMix})`;
+  const controlActive = `color-mix(in srgb, ${bg} ${100 - step * 3}%, ${controlMix})`;
+  return {
+    bg,
+    dark,
+    colorScheme: dark ? 'dark' : 'light',
+    text,
+    muted: `color-mix(in srgb, ${text} 64%, ${bg})`,
+    border: `color-mix(in srgb, ${text} 18%, ${bg})`,
+    hover: `color-mix(in srgb, ${text} 7%, ${bg})`,
+    accent,
+    accentText,
+    selected: `color-mix(in srgb, ${accent} 20%, ${bg})`,
+    surface,
+    control,
+    controlActive,
+  };
+}
+
+const MINIMAL_VAR_PROPS = [
+  ['--fn-minimal-bg', 'bg'],
+  ['--fn-minimal-text', 'text'],
+  ['--fn-minimal-muted', 'muted'],
+  ['--fn-minimal-border', 'border'],
+  ['--fn-minimal-hover', 'hover'],
+  ['--fn-minimal-accent', 'accent'],
+  ['--fn-minimal-accent-text', 'accentText'],
+  ['--fn-minimal-selected', 'selected'],
+  ['--fn-minimal-surface', 'surface'],
+  ['--fn-minimal-control', 'control'],
+  ['--fn-minimal-control-active', 'controlActive'],
+];
+
+// Applies theme and border classes/variables to a root element or shadow bar.
+function applyUiSettings(settings = DEFAULT_SETTINGS, target = document.documentElement) {
+  if (!target) return;
+  const minimal = settings.theme === 'minimal';
+  const noBorders = settings.showBorders === false;
+  target.classList.toggle('fn-theme-minimal', minimal);
+  target.classList.toggle('fn-no-borders', noBorders);
+  if (minimal) {
+    const palette = minimalPalette(settings.minimalColor);
+    target.classList.toggle('fn-theme-dark', palette.dark);
+    target.classList.toggle('fn-theme-light', !palette.dark);
+    target.style.colorScheme = palette.colorScheme;
+    for (const [prop, key] of MINIMAL_VAR_PROPS) target.style.setProperty(prop, palette[key]);
+  } else {
+    target.classList.remove('fn-theme-dark', 'fn-theme-light');
+    target.style.removeProperty('color-scheme');
+    for (const [prop] of MINIMAL_VAR_PROPS) target.style.removeProperty(prop);
+  }
+}
 
 async function getSettings() {
   const stored = await chrome.storage.sync.get(null);

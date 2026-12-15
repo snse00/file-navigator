@@ -28,6 +28,7 @@ const time = (s) => (Number.isFinite(s) ? `${Math.floor(s / 60)}:${String(Math.f
 
 async function init() {
   settings = await getSettings();
+  applyUiSettings(settings);
   $('folder').textContent = folderName;
   $('bar-kind').style.webkitMaskImage = KIND_ICONS.audio;
   document.querySelector('.cover-note').style.webkitMaskImage = KIND_ICONS.audio;
@@ -328,6 +329,12 @@ chrome.runtime.onMessage.addListener((msg) => {
   if (msg.type !== 'player-step') return;
   if (msg.step > 0) next();
   else previous();
+});
+
+chrome.storage.onChanged.addListener(async (_changes, area) => {
+  if (area !== 'sync') return;
+  settings = await getSettings();
+  applyUiSettings(settings);
 });
 
 // Tags ---------------------------------------------------------------------------

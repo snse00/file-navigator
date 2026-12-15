@@ -182,6 +182,20 @@
           --dir: #e8b84a; --image: #4cc08a; --video: #ec6f6a; --audio: #a982ec;
           --pdf: #f08358; --text-file: #86a6cb; --html: #5aa9ea; --other: #9da2ab;
         }
+        .bar.fn-theme-minimal {
+          --bg: var(--fn-minimal-bg); --text: var(--fn-minimal-text); --muted: var(--fn-minimal-muted);
+          --border: var(--fn-minimal-border); --hover: var(--fn-minimal-hover);
+        }
+        .bar.fn-theme-minimal.fn-theme-light {
+          --dir: #e0a526; --image: #2e9d6a; --video: #d9534f; --audio: #8e5cd9;
+          --pdf: #e0663a; --text-file: #5b7fa6; --html: #2f8fd8; --other: #8a8f98;
+        }
+        .bar.fn-theme-minimal.fn-theme-dark {
+          --dir: #e8b84a; --image: #4cc08a; --video: #ec6f6a; --audio: #a982ec;
+          --pdf: #f08358; --text-file: #86a6cb; --html: #5aa9ea; --other: #9da2ab;
+        }
+        .bar.fn-no-borders { border-bottom-color: transparent; }
+        .bar.fn-no-borders .divider { background: transparent; }
         .bar[hidden] { display: none; }
 
         button {
@@ -243,11 +257,16 @@
     // The parser puts the leading <style> in <head>.
     root.append(...parsed.head.childNodes, ...parsed.body.childNodes);
     const $ = (sel) => root.querySelector(sel);
+    let settings = DEFAULT_SETTINGS;
     const bar = $('.bar');
     const label = $('.label');
     // Dark over Chrome's dark image, video and PDF viewers; else follow the system.
     const darkScheme = matchMedia('(prefers-color-scheme: dark)');
-    const setTheme = () => bar.classList.toggle('dark', isMedia || isPdf || darkScheme.matches);
+    const setTheme = () => {
+      const minimal = settings.theme === 'minimal';
+      bar.classList.toggle('dark', !minimal && (isMedia || isPdf || darkScheme.matches));
+      applyUiSettings(settings, bar);
+    };
     darkScheme.addEventListener('change', setTheme);
     setTheme();
     $('.dir').textContent = folderName;
@@ -295,7 +314,6 @@
       else img.addEventListener('load', showSize);
     }
 
-    let settings = DEFAULT_SETTINGS;
     let fromExplorer = false;
     let position = null;
     let flashTimer;
@@ -330,6 +348,7 @@
     // so it's decided before the page is revealed. The position needs the folder
     // listing and fills in a moment later without moving anything.
     function updateBar() {
+      setTheme();
       const wanted = settings.fileBar === 'always' || (settings.fileBar === 'explorer' && fromExplorer);
       // In fullscreen it lies over the page instead of taking room.
       const inLayout = wanted && !fullscreen;

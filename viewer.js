@@ -17,6 +17,11 @@ window.FN_FILE_URL = requested.href;
 window.FN_CONTENT_TYPE = isVideo ? 'video/quicktime' : 'text/plain';
 document.title = fileName;
 
+getSettings().then((s) => applyUiSettings(s));
+chrome.storage.onChanged.addListener(async (_changes, area) => {
+  if (area === 'sync') applyUiSettings(await getSettings());
+});
+
 // Formats with a second view next to the source text.
 const VIEWS = {
   markdown: { matches: isMarkdown, label: 'Rendered', setting: 'markdownView', render: renderMarkdown },

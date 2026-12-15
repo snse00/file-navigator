@@ -47,6 +47,7 @@
     settings = await getSettings();
     // The CSS hides Chrome's listing under this class.
     document.documentElement.classList.toggle('fn-explorer', settings.folderView);
+    applyUiSettings(settings.folderView ? settings : { theme: 'classic', showBorders: true });
     if (!settings.folderView) return;
     chosenLayout = (await chrome.storage.local.get(LAYOUTS))[LAYOUTS]?.[location.pathname];
     if (!built) return whenReady(build);

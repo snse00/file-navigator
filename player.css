@@ -27,6 +27,42 @@
   }
 }
 
+html.fn-theme-minimal {
+  --bg: var(--fn-minimal-bg);
+  --surface: var(--fn-minimal-bg);
+  --text: var(--fn-minimal-text);
+  --muted: var(--fn-minimal-muted);
+  --border: var(--fn-minimal-border);
+  --hover: var(--fn-minimal-hover);
+  --accent: var(--fn-minimal-accent);
+  --selected: var(--fn-minimal-selected);
+}
+
+html.fn-theme-minimal.fn-theme-light { --audio: #8e5cd9; }
+html.fn-theme-minimal.fn-theme-dark { --audio: #a982ec; }
+
+html.fn-theme-minimal .controls .play {
+  background: var(--bg);
+  color: var(--accent);
+  border: 1px solid var(--border);
+}
+html.fn-theme-minimal .controls .play:hover { background: var(--hover); }
+
+html.fn-theme-minimal.fn-no-borders .controls .play,
+html.fn-theme-minimal.fn-no-borders kbd {
+  background: var(--fn-minimal-control);
+}
+html.fn-theme-minimal.fn-no-borders .controls .play:hover {
+  background: var(--fn-minimal-control-active);
+}
+
+html.fn-no-borders *,
+html.fn-no-borders *::before,
+html.fn-no-borders *::after {
+  border-color: transparent !important;
+}
+html.fn-no-borders .divider { background: transparent; }
+
 * { box-sizing: border-box; }
 
 body {

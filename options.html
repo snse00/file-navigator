@@ -22,6 +22,42 @@
 
     <form id="form">
       <section class="card">
+        <h2>Appearance</h2>
+        <div class="row">
+          <label for="theme">Theme</label>
+          <select id="theme" name="theme">
+            <option value="classic">Default</option>
+            <option value="minimal">Colors</option>
+          </select>
+        </div>
+        <div class="row" id="minimal-color-row">
+          <label for="minimal-color-hex">Color</label>
+          <div class="color-picker" id="color-picker">
+            <input id="minimal-color-hex" class="color-hex-input" type="text" maxlength="7" spellcheck="false" aria-label="Theme hex color">
+            <button type="button" id="color-swatch-btn" class="color-swatch-btn" aria-label="Pick theme color" aria-expanded="false">
+              <span class="color-swatch" id="color-swatch"></span>
+            </button>
+            <input id="minimalColor" name="minimalColor" type="hidden">
+            <div id="color-popover" class="color-popover" hidden>
+              <div id="sv-pad" class="sv-pad" aria-label="Color saturation and brightness" tabindex="0">
+                <div class="sv-white"></div>
+                <div class="sv-black"></div>
+                <div id="sv-thumb" class="sv-thumb"></div>
+              </div>
+              <input id="hue-slider" class="hue-slider" type="range" min="0" max="360" value="240" aria-label="Hue">
+              <div class="popover-hex-row">
+                <label for="popover-color-hex">Hex</label>
+                <input id="popover-color-hex" class="color-hex-input" type="text" maxlength="7" spellcheck="false" placeholder="#18181a" aria-label="Paste hex color">
+              </div>
+              <div class="color-presets" id="color-presets"></div>
+            </div>
+          </div>
+        </div>
+        <p class="hint">Colors uses a single base color across the whole interface, with subtle shade offsets when borders are off.</p>
+        <label class="check"><input type="checkbox" name="showBorders"> Show borders in the user interface</label>
+      </section>
+
+      <section class="card">
         <h2>Order</h2>
         <div class="row">
           <label for="sortBy">Sort by</label>

@@ -9,6 +9,7 @@
   --md-border: #d1d9e0;
   --md-subtle: #f6f8fa;
   --md-code: rgba(129, 139, 152, .15);
+  --md-hover: rgba(129, 139, 152, .15);
   --md-link: #0969da;
   --md-switch: #f1f1ee;
   --md-switch-on: #ffffff;
@@ -32,6 +33,7 @@
     --md-border: #34343a;
     --md-subtle: #1e1e21;
     --md-code: rgba(150, 150, 160, .18);
+    --md-hover: rgba(150, 150, 160, .18);
     --md-link: #6f9df0;
     --md-switch: #222225;
     --md-switch-on: #34343a;
@@ -45,6 +47,77 @@
     --hl-addition: #aff5b4;
     --hl-deletion: #ffdcd7;
   }
+}
+
+html.fn-theme-minimal {
+  --md-bg: var(--fn-minimal-bg);
+  --md-text: var(--fn-minimal-text);
+  --md-muted: var(--fn-minimal-muted);
+  --md-border: var(--fn-minimal-border);
+  --md-subtle: var(--fn-minimal-bg);
+  --md-code: var(--fn-minimal-bg);
+  --md-hover: var(--fn-minimal-hover);
+  --md-link: var(--fn-minimal-accent);
+  --md-switch: var(--fn-minimal-bg);
+  --md-switch-on: var(--fn-minimal-bg);
+}
+
+html.fn-theme-minimal.fn-theme-light {
+  --hl-keyword: #cf222e;
+  --hl-string: #0a3069;
+  --hl-number: #0550ae;
+  --hl-comment: #6e7781;
+  --hl-title: #8250df;
+  --hl-type: #953800;
+  --hl-tag: #116329;
+  --hl-addition: #116329;
+  --hl-deletion: #82071e;
+}
+
+html.fn-theme-minimal.fn-theme-dark {
+  --hl-keyword: #ff7b72;
+  --hl-string: #a5d6ff;
+  --hl-number: #79c0ff;
+  --hl-comment: #8b949e;
+  --hl-title: #d2a8ff;
+  --hl-type: #ffa657;
+  --hl-tag: #7ee787;
+  --hl-addition: #aff5b4;
+  --hl-deletion: #ffdcd7;
+}
+
+html.fn-theme-minimal:not(.fn-video) body {
+  background: var(--md-bg);
+  color: var(--md-text);
+}
+
+html.fn-theme-minimal #fn-view-switch button[aria-pressed="true"] {
+  background: var(--fn-minimal-control);
+  box-shadow: none;
+  font-weight: 600;
+}
+
+html.fn-theme-minimal.fn-no-borders #fn-view-switch,
+html.fn-theme-minimal.fn-no-borders .markdown pre,
+html.fn-theme-minimal.fn-no-borders .markdown :not(pre) > code,
+html.fn-theme-minimal.fn-no-borders .markdown th,
+html.fn-theme-minimal.fn-no-borders .csv th {
+  background: var(--fn-minimal-control);
+}
+
+html.fn-theme-minimal.fn-no-borders #fn-view-switch button[aria-pressed="true"] {
+  background: var(--fn-minimal-control-active);
+}
+
+html.fn-theme-minimal.fn-no-borders .markdown tbody tr:nth-child(even) td,
+html.fn-theme-minimal.fn-no-borders .csv tbody tr:nth-child(even) td {
+  background: var(--fn-minimal-surface);
+}
+
+html.fn-no-borders *,
+html.fn-no-borders *::before,
+html.fn-no-borders *::after {
+  border-color: transparent !important;
 }
 
 /* Extension pages default to a smaller font size than normal pages, so set
@@ -202,7 +275,7 @@ html.fn-markdown:not(.fn-rendered) body, html.fn-csv body { padding: 48px 8px 8p
 }
 html.fn-bar-push .csv th { top: 44px; }
 .csv tbody tr:nth-child(even) td { background: color-mix(in srgb, var(--md-subtle) 60%, transparent); }
-.csv tbody tr:hover td { background: var(--md-code); }
+.csv tbody tr:hover td { background: var(--md-hover); }
 .csv .num { text-align: right; font-variant-numeric: tabular-nums; }
 .csv .rownum {
   color: var(--md-muted);
