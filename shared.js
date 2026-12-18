@@ -3,8 +3,21 @@
 // Text formats Chrome downloads instead of showing (it goes by the system's
 // file type for each extension). They open in the extension's text viewer.
 const VIEWER_EXTS = ['csv', 'tsv', 'yaml', 'yml', 'toml', 'sql', 'srt', 'php', 'pl', 'rb', 'fish', 'tsx', 'mts', 'cts'];
-// Markdown also opens in the text viewer, which renders it.
+// Markdown and Jupyter notebooks also open in the viewer, which renders them.
 const MARKDOWN_EXTS = ['md', 'markdown', 'mdown', 'mkd'];
+const NOTEBOOK_EXTS = ['ipynb'];
+// Python, GenAI, structured configs, and common text formats routed to the formatted viewer.
+const CODE_LANGUAGES = {
+  py: 'python', pyw: 'python', pyi: 'python', pyx: 'python',
+  json: 'json', jsonl: 'json',
+  xml: 'xml',
+  yaml: 'yaml', yml: 'yaml',
+  toml: 'ini', ini: 'ini', cfg: 'ini', conf: 'ini', env: 'ini',
+  sh: 'bash', bash: 'bash', zsh: 'bash',
+  sql: 'sql',
+  diff: 'diff', patch: 'diff',
+  txt: 'plaintext', log: 'plaintext', prompt: 'plaintext', rst: 'plaintext', tex: 'plaintext',
+};
 // Videos Chrome downloads although it can usually play them (QuickTime .mov is
 // mostly H.264). The viewer shows them in a video player.
 const VIEWER_VIDEO_EXTS = ['mov'];
@@ -15,9 +28,10 @@ const CATEGORIES = {
   audio: ['mp3', 'wav', 'ogg', 'oga', 'flac', 'm4a', 'aac', 'opus'],
   pdf: ['pdf'],
   text: [
-    'txt', ...MARKDOWN_EXTS, 'log', 'json', 'xml', 'ini', 'conf', 'cfg', 'env', 'lock', 'properties', 'diff', 'patch',
-    'rst', 'tex', 'bib', 'vtt', 'org', 'adoc', 'c', 'h', 'cpp', 'hpp', 'css', 'scss', 'less', 'go', 'java',
-    'kt', 'swift', 'js', 'mjs', 'jsx', 'ts', 'lua', 'nix', 'py', 'rs', 'sh', 'bash', 'zsh', 'gradle', 'svelte', 'vue',
+    'txt', ...MARKDOWN_EXTS, ...NOTEBOOK_EXTS, 'log', 'json', 'jsonl', 'xml', 'ini', 'conf', 'cfg', 'env', 'lock',
+    'properties', 'diff', 'patch', 'prompt', 'rst', 'tex', 'bib', 'vtt', 'org', 'adoc',
+    'c', 'h', 'cpp', 'hpp', 'css', 'scss', 'less', 'go', 'java', 'kt', 'swift', 'js', 'mjs', 'jsx', 'ts', 'lua',
+    'nix', 'py', 'pyw', 'pyi', 'pyx', 'rs', 'sh', 'bash', 'zsh', 'gradle', 'svelte', 'vue',
     ...VIEWER_EXTS,
   ],
   html: ['html', 'htm'],
@@ -47,31 +61,41 @@ const VIEWER_PAGE = 'viewer.html';
 const PLAYER_PAGE = 'player.html';
 
 const isMarkdown = (name) => MARKDOWN_EXTS.includes(extOf(name));
+const isNotebook = (name) => NOTEBOOK_EXTS.includes(extOf(name));
+const codeLanguageOf = (name) => CODE_LANGUAGES[extOf(name)] || null;
 
-// The URL to show a file at: the file itself, the viewer for Markdown and for
-// formats Chrome would download, or the music player for audio (if it's on).
+// The URL to show a file at: the file itself, the viewer for Markdown, notebooks,
+// Python/GenAI text formats and formats Chrome would download, or the music player.
 function openUrl(fileUrl, settings = DEFAULT_SETTINGS) {
   const name = decodeURIComponent(new URL(fileUrl).pathname.split('/').pop());
   const ext = extOf(name);
   const page =
     settings.musicPlayer && categoryOf(name) === 'audio' ? PLAYER_PAGE
-    : VIEWER_EXTS.includes(ext) || VIEWER_VIDEO_EXTS.includes(ext) || isMarkdown(name) ? VIEWER_PAGE
+    : VIEWER_EXTS.includes(ext) || VIEWER_VIDEO_EXTS.includes(ext) || isMarkdown(name) || isNotebook(name) || ext in CODE_LANGUAGES ? VIEWER_PAGE
     : null;
   return page ? `${chrome.runtime.getURL(page)}?file=${encodeURIComponent(fileUrl)}` : fileUrl;
 }
 
 // The file a tab shows, also when that's the viewer or the music player.
 function fileUrlOf(tabUrl) {
-  const page = [VIEWER_PAGE, PLAYER_PAGE].find((p) => tabUrl?.startsWith(chrome.runtime.getURL(p)));
-  return page ? new URL(tabUrl).searchParams.get('file') : tabUrl;
+  try {
+    const page = [VIEWER_PAGE, PLAYER_PAGE].find((p) => tabUrl?.startsWith(chrome.runtime.getURL(p)));
+    return page ? new URL(tabUrl).searchParams.get('file') : tabUrl;
+  } catch {
+    return tabUrl;
+  }
 }
 
 // A file URL as a path to paste elsewhere: /home/me/a.txt, or C:\Users\a.txt
 // on Windows. Folders lose their trailing slash.
 function filePath(fileUrl) {
-  let path = decodeURIComponent(new URL(fileUrl).pathname);
-  if (path.length > 1) path = path.replace(/\/$/, '');
-  return /^\/[a-z]:\//i.test(path) ? path.slice(1).replace(/\//g, '\\') : path;
+  try {
+    let path = decodeURIComponent(new URL(fileUrl).pathname);
+    if (path.length > 1) path = path.replace(/\/$/, '');
+    return /^\/[a-z]:\//i.test(path) ? path.slice(1).replace(/\//g, '\\') : path;
+  } catch {
+    return fileUrl || '';
+  }
 }
 
 // Copies an image as PNG together with its path as text, so apps that take
@@ -110,6 +134,7 @@ const DEFAULT_SETTINGS = {
   wrap: false,
   label: 'brief', // off | brief | always
   folderView: true,
+  fileOpenMode: 'sidebar', // sidebar | page
   openWith: 'double', // double (a click selects) | single
   startFolder: '', // empty: the last folder browsed
   folderLayout: 'auto', // auto | list | grid
@@ -121,6 +146,8 @@ const DEFAULT_SETTINGS = {
   theme: 'classic', // classic | minimal
   minimalColor: '#18181a',
   showBorders: true,
+  docTheme: 'auto', // auto | dark | off
+  darkenExternalViewers: true,
   // Changed in the music player itself.
   playerShuffle: false,
   playerRepeat: 'off', // off | all | one
@@ -206,11 +233,134 @@ function applyUiSettings(settings = DEFAULT_SETTINGS, target = document.document
   }
 }
 
-async function getSettings() {
-  const stored = await chrome.storage.sync.get(null);
-  // Before 0.7 there were ‹ › buttons at the page edges; they're in the header
-  // bar now, so keep them visible for anyone who had them on.
-  const hadArrows = (stored.arrows && stored.arrows !== 'off') || stored.edgeArrows;
-  if (hadArrows && !('fileBar' in stored)) stored.fileBar = 'always';
-  return { ...DEFAULT_SETTINGS, ...stored };
+// Detects when Dark Reader is actively styling the given document so we avoid
+// double-darkening and can mirror its state to sidebar viewer frames.
+function hasDarkReader(doc = document) {
+  const root = doc?.documentElement;
+  if (!root) return false;
+  if ('darkreaderMode' in root.dataset || 'darkreaderScheme' in root.dataset || root.classList.contains('darkreader')) {
+    return true;
+  }
+  if (doc.querySelector('meta[name="darkreader"]')) return true;
+  for (const style of doc.querySelectorAll('style.darkreader, link.darkreader')) {
+    if (style.tagName === 'LINK' || style.textContent.trim().length > 0) return true;
+  }
+  return false;
+}
+
+// Watches root/head attributes and style injections to notify when Dark Reader toggles.
+function watchDarkReader(onChange, { doc = document, delayMs = 30 } = {}) {
+  let last = hasDarkReader(doc);
+  let timer = null;
+  let headObserved = false;
+  const sync = () => {
+    clearTimeout(timer);
+    timer = null;
+    const now = hasDarkReader(doc);
+    if (now === last) return false;
+    last = now;
+    onChange(now);
+    return true;
+  };
+  const schedule = () => {
+    if (timer) return;
+    timer = setTimeout(sync, delayMs);
+  };
+  const observeHead = () => {
+    if (!headObserved && doc.head) {
+      headObserved = true;
+      observer.observe(doc.head, { childList: true, subtree: true });
+    }
+  };
+  const observer = new MutationObserver(() => {
+    observeHead();
+    schedule();
+  });
+  if (doc.documentElement) {
+    observer.observe(doc.documentElement, {
+      childList: true,
+      attributes: true,
+      attributeFilter: ['data-darkreader-mode', 'data-darkreader-scheme', 'class'],
+    });
+  }
+  observeHead();
+  if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', observeHead, { once: true });
+  return {
+    sync,
+    current: () => last,
+    disconnect: () => {
+      clearTimeout(timer);
+      observer.disconnect();
+    },
+  };
+}
+
+// Smart document dark mode: follows Dark/Colors-dark UI or active Dark Reader on the
+// parent tab in 'auto', forces in 'dark', disables in 'off'.
+function isDocDarkEnabled(settings = DEFAULT_SETTINGS, parentDarkReader = false) {
+  if (settings.docTheme === 'dark') return true;
+  if (settings.docTheme === 'off') return false;
+  if (parentDarkReader) return true;
+  if (settings.theme === 'minimal') return minimalPalette(settings.minimalColor).dark;
+  return typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: dark)').matches;
+}
+
+let settingsPromise = null;
+if (typeof chrome !== 'undefined' && chrome.storage?.onChanged) {
+  chrome.storage.onChanged.addListener((_changes, area) => {
+    if (area === 'sync') settingsPromise = null;
+  });
+}
+
+function getSettings() {
+  if (!settingsPromise) {
+    settingsPromise = chrome.storage.sync
+      .get(null)
+      .then((stored) => {
+        const clean = stored || {};
+        // Before 0.7 there were ‹ › buttons at the page edges; they're in the header
+        // bar now, so keep them visible for anyone who had them on.
+        const hadArrows = (clean.arrows && clean.arrows !== 'off') || clean.edgeArrows;
+        if (hadArrows && !('fileBar' in clean)) clean.fileBar = 'always';
+        return { ...DEFAULT_SETTINGS, ...clean };
+      })
+      .catch(() => ({ ...DEFAULT_SETTINGS }));
+  }
+  return settingsPromise;
+}
+
+const FOLDER_FAVICON = 'icons/icons8-folder-48.svg';
+
+// Sets the folder favicon on file:// pages that don't already define one.
+function applyFolderFavicon() {
+  if (typeof document === 'undefined' || location.protocol !== 'file:') return;
+  if (document.querySelector('link[rel~="icon" i]')) return;
+  const head = document.head || document.documentElement;
+  if (!head) return;
+  const link = document.createElementNS('http://www.w3.org/1999/xhtml', 'link');
+  link.rel = 'icon';
+  link.type = 'image/svg+xml';
+  link.href = chrome.runtime.getURL(FOLDER_FAVICON);
+  head.append(link);
+}
+
+// Registers or syncs a top-level file view in the active tab's history stack.
+async function syncPageHistory(fileUrl) {
+  if (window.top !== window) return;
+  const saved = history.state;
+  if (saved?.fnStackId && saved?.state) {
+    await chrome.runtime
+      .sendMessage({
+        type: 'history-sync',
+        stackId: saved.fnStackId,
+        entryId: saved.fnEntryId,
+        entry: saved.state,
+      })
+      .catch(() => null);
+    return;
+  }
+  const entry = { k: 'file', f: fileUrl, s: 0 };
+  const res = await chrome.runtime.sendMessage({ type: 'history-init', entry }).catch(() => null);
+  if (!res || res.error) return;
+  history.replaceState({ fnStackId: res.stackId, fnEntryId: res.entryId, state: res.entry || entry }, '');
 }

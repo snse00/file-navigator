@@ -21,9 +21,9 @@ function parseListing(html) {
   let m;
   while ((m = re.exec(html))) {
     try {
-      const [name, href, isDir, size, , mtime] = JSON.parse('[' + m[1] + ']');
+      const [name, href, isDir, size, sizeText, mtime, dateText] = JSON.parse('[' + m[1] + ']');
       if (name === '..') continue;
-      entries.push({ name, href, isDir: !!isDir, size, mtime });
+      entries.push({ name, href, isDir: !!isDir, size, sizeText, mtime, dateText });
     } catch (_) {
       // Ignore rows we can't parse.
     }
@@ -36,20 +36,27 @@ function parseListing(html) {
 async function imageAsPng(url) {
   const blob = await readUrl(url, 'blob');
   if (blob.type === 'image/png') return blob;
-  const img = new Image();
-  img.src = URL.createObjectURL(blob);
-  await img.decode();
-  const canvas = Object.assign(document.createElement('canvas'), { width: img.naturalWidth, height: img.naturalHeight });
-  canvas.getContext('2d').drawImage(img, 0, 0);
-  URL.revokeObjectURL(img.src);
-  return new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+  const objUrl = URL.createObjectURL(blob);
+  try {
+    const img = new Image();
+    img.src = objUrl;
+    await img.decode();
+    const canvas = Object.assign(document.createElement('canvas'), { width: img.naturalWidth, height: img.naturalHeight });
+    canvas.getContext('2d').drawImage(img, 0, 0);
+    return await new Promise((resolve, reject) =>
+      canvas.toBlob((out) => (out ? resolve(out) : reject(new Error('Could not encode PNG'))), 'image/png')
+    );
+  } finally {
+    URL.revokeObjectURL(objUrl);
+  }
 }
 
 // Messages carry JSON, so the PNG travels as a data: URL.
 const dataUrl = (blob) =>
-  new Promise((resolve) => {
+  new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(new Error('Could not read blob as data URL'));
     reader.readAsDataURL(blob);
   });
 

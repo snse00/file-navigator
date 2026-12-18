@@ -9,17 +9,18 @@
   // In the text viewer these describe the file it shows (see viewer.js).
   const fileUrl = window.FN_FILE_URL || location.href;
   const type = window.FN_CONTENT_TYPE || document.contentType || '';
-  if (window.top !== window || new URL(fileUrl).pathname.endsWith('/')) return;
+  const isSubframe = window.top !== window;
+  if (new URL(fileUrl).pathname.endsWith('/')) return;
 
   // Markdown opened straight from disk (address bar, bookmark, file manager)
   // moves to the viewer, which renders it, and audio to the music player if
   // it's on. Replacing keeps Back working.
   const directName = decodeURIComponent(location.pathname.split('/').pop());
-  if (!window.FN_FILE_URL && isMarkdown(directName)) {
+  if (!isSubframe && !window.FN_FILE_URL && (isMarkdown(directName) || isNotebook(directName))) {
     location.replace(openUrl(location.href));
     return;
   }
-  if (!window.FN_FILE_URL && categoryOf(directName) === 'audio') {
+  if (!isSubframe && !window.FN_FILE_URL && categoryOf(directName) === 'audio') {
     getSettings().then((s) => s.musicPlayer && location.replace(openUrl(location.href, s)));
   }
 
@@ -27,7 +28,6 @@
   const BAR_HEIGHT = 44;
   const parts = new URL(fileUrl).pathname.split('/');
   const fileName = decodeURIComponent(parts.at(-1));
-  const folderName = decodeURIComponent(parts.at(-2) || '') || '/';
 
   // Keep the page hidden until it's known whether the header bar shows, so the
   // bar doesn't appear after the page has rendered and push it down. That only
@@ -37,12 +37,24 @@
   cloak(document.documentElement);
   const cloakTimer = setTimeout(uncloak, 400);
 
-  // Started now, used once the page has been parsed.
+  // Started now, used once the page has been parsed. Reuses viewer.js barState if present.
   const settingsLoaded = getSettings();
-  const barState = chrome.runtime.sendMessage({ type: 'bar-state', url: fileUrl });
+  const barState = window.FN_BAR_STATE || chrome.runtime.sendMessage({ type: 'bar-state', url: fileUrl });
 
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true });
-  else start();
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot, { once: true });
+  else boot();
+
+  async function boot() {
+    if (isSubframe) {
+      const state = await barState.catch(() => null);
+      if (!state?.inSidebar) {
+        clearTimeout(cloakTimer);
+        uncloak();
+        return;
+      }
+    }
+    start();
+  }
 
   function start() {
     // Chrome shows an SVG file as a bare SVG document, which has nowhere to put
@@ -63,16 +75,21 @@
       document.replaceChild(html, document.documentElement);
     }
 
+    if (!isSubframe && !window.FN_FILE_URL) applyFolderFavicon();
+
     const isImage = type.startsWith('image/');
-    // Chrome renders any text file (txt, md, json, ...) as a single <pre>.
-    const isTextViewer =
-      !/html/.test(type) && document.body && document.body.firstElementChild?.tagName === 'PRE';
-    // Chrome's image, video, audio and PDF viewers fit their content to the body,
-    // so the header bar makes room by shrinking the body; text and HTML pages
-    // are pushed down instead.
+    // Chrome renders any text file (txt, md, json, ...) with a top-level <pre>.
     const isMedia = isImage || /^(video|audio)\//.test(type);
     const isVideo = type.startsWith('video/');
     const isPdf = type === 'application/pdf';
+    const isHtml = /html/.test(type) && !window.FN_FILE_URL;
+    const hasEmbed = isPdf || (!isHtml && !isImage && !isMedia && !!document.querySelector('embed, object'));
+    const isTextViewer =
+      !/html/.test(type) &&
+      !hasEmbed &&
+      !isImage &&
+      !isMedia &&
+      (!!document.querySelector('body > pre') || !!document.getElementById('webkit-xml-viewer-source-xml'));
 
     // Navigation goes through the background, which also handles the text viewer.
     const go = (move) =>
@@ -91,8 +108,12 @@
       copyImageAndPath(fileUrl).then(() => flash('Copied the image and its path'), () => flash("Couldn't copy the image"));
     }
 
-    // Back to the folder, with this file selected in the folder view.
+    // Back to the folder, with this file selected in the folder view (or close sidebar).
     function goToFolder() {
+      if (inSidebar) {
+        chrome.runtime.sendMessage({ type: 'sidebar-close' });
+        return;
+      }
       const url = new URL('./', fileUrl).href + '#' + encodeURIComponent(fileName);
       chrome.runtime.sendMessage({ type: 'go', url });
     }
@@ -141,6 +162,11 @@
         e.preventDefault();
         return isImage ? copyImage() : copyPath();
       }
+      // Ctrl+0 resets independent document zoom when zoomed in Sidebar mode.
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key === '0' && inSidebar) {
+        e.preventDefault();
+        return isImage ? setZoom(null) : setDocZoom(1);
+      }
       if (e.altKey || e.ctrlKey || e.metaKey) return;
       const action = keyAction(e);
       if (!action) return;
@@ -155,6 +181,7 @@
     // On-screen UI, isolated from the page's own styles. Parsed as HTML and moved
     // in, because SVG pages are XML documents where innerHTML expects XML.
     const host = document.createElementNS(XHTML, 'div');
+    host.setAttribute('data-fn-ignore', '1');
     const root = host.attachShadow({ mode: 'closed' });
     const markup = `
       <style>
@@ -172,7 +199,7 @@
           --dir: #e0a526; --image: #2e9d6a; --video: #d9534f; --audio: #8e5cd9;
           --pdf: #e0663a; --text-file: #5b7fa6; --html: #2f8fd8; --other: #8a8f98;
           position: fixed; top: 0; left: 0; right: 0; z-index: 2147483647;
-          height: ${BAR_HEIGHT}px; box-sizing: border-box; padding: 0 8px;
+          height: ${BAR_HEIGHT}px; box-sizing: border-box; padding: 0 8px 0 14px;
           display: flex; align-items: center; gap: 4px;
           font: 13px/1.2 system-ui, sans-serif; color: var(--text);
           background: var(--bg); border-bottom: 1px solid var(--border);
@@ -201,21 +228,20 @@
         button {
           display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 8px;
           border: 0; border-radius: 7px; background: none; color: inherit; font: inherit; cursor: pointer;
+          transition: background .14s ease, color .14s ease;
         }
         button:hover:not(:disabled) { background: var(--hover); }
+        button:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
         button:disabled { opacity: .3; cursor: default; }
         .i { flex: none; width: 16px; height: 16px; background: currentColor; -webkit-mask: center / contain no-repeat; }
-        .i-back { -webkit-mask-image: ${mask("<path d='M19 12H5M11 18l-6-6 6-6'/>")}; }
         .i-prev { -webkit-mask-image: ${mask("<path d='M15 18l-6-6 6-6'/>")}; }
         .i-next { -webkit-mask-image: ${mask("<path d='M9 18l6-6-6-6'/>")}; }
         .i-play { -webkit-mask-image: ${mask("<path d='M8 5.5v13l10.5-6.5z'/>")}; }
+        .i-moon { -webkit-mask-image: ${mask("<path d='M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z'/>")}; }
         .slide.on .i-play { -webkit-mask-image: ${mask("<path d='M9 6v12M15 6v12'/>")}; }
-        .slide[hidden] { display: none; }
-
-        .back { flex: none; max-width: 30%; color: var(--muted); }
-        .back:hover { color: var(--text); }
-        .dir { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-        .divider { flex: none; width: 1px; height: 18px; margin: 0 6px; background: var(--border); }
+        .slide[hidden],
+        .doc-dark[hidden] { display: none; }
+        .doc-dark.on { color: var(--text); }
 
         .file { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; }
         .kind { flex: none; width: 18px; height: 18px; background: var(--other); -webkit-mask: center / contain no-repeat; }
@@ -228,9 +254,22 @@
         .kind.html { background: var(--html); }
         .title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
         .meta { flex: none; color: var(--muted); font-variant-numeric: tabular-nums; }
-        .copy { flex: none; width: 28px; height: 28px; padding: 0; justify-content: center; color: var(--muted); }
+        .close-doc {
+          flex: none; height: 28px; padding: 0 9px; gap: 5px; justify-content: center;
+          color: var(--text); background: color-mix(in srgb, var(--text) 10%, transparent); white-space: nowrap;
+          transition: background .14s ease, color .14s ease;
+        }
+        .close-doc[hidden] { display: none; }
+        .close-doc:hover:not(:disabled) { background: #dc2626; color: #fff; }
+        .close-doc .i { width: 14px; height: 14px; }
+        .i-close { -webkit-mask-image: ${mask("<path d='M18 6 6 18M6 6l12 12'/>")}; }
+        .copy {
+          flex: none; height: 28px; padding: 0 9px; gap: 5px; justify-content: center;
+          color: var(--muted); white-space: nowrap;
+        }
         .copy:hover { color: var(--text); }
-        .copy .i { width: 15px; height: 15px; }
+        .copy .i { width: 14px; height: 14px; }
+        .close-label, .copy-label { line-height: 1; transform: translateY(2px); }
         .i-copy { -webkit-mask-image: ${mask("<rect x='9' y='9' width='12' height='12' rx='2'/><path d='M5 15V5a2 2 0 0 1 2-2h8'/>")}; }
 
         .nav { flex: none; display: flex; align-items: center; gap: 2px; }
@@ -238,14 +277,20 @@
         .count { min-width: 3.5em; text-align: center; color: var(--muted); font-variant-numeric: tabular-nums; }
 
         @media (max-width: 520px) {
-          .dir, .meta, .divider, .copy { display: none; }
+          .meta { display: none; }
+        }
+        @media (max-width: 380px) {
+          .copy-label, .close-label { display: none; }
+          .copy, .close-doc { width: 28px; padding: 0; gap: 0; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+          *, *::before, *::after { transition: none !important; animation: none !important; }
         }
       </style>
       <div class="bar" hidden>
-        <button class="back" title="Back to folder (Backspace)"><span class="i i-back"></span><span class="dir"></span></button>
-        <span class="divider"></span>
-        <span class="file"><span class="kind"></span><span class="title"></span><span class="meta"></span><button class="copy" title="Copy path (Ctrl+C)" aria-label="Copy path"><span class="i i-copy"></span></button></span>
+        <span class="file"><span class="kind"></span><span class="title"></span><span class="meta"></span><button class="close-doc" hidden title="Close document view" aria-label="Close document view"><span class="i i-close"></span><span class="close-label">Close</span></button><button class="copy" title="Copy path (Ctrl+C)" aria-label="Copy link"><span class="i i-copy"></span><span class="copy-label">Copy link</span></button></span>
         <span class="nav">
+          <button class="step doc-dark" hidden title="Toggle document dark mode" aria-label="Toggle document dark mode"><span class="i i-moon"></span></button>
           <button class="step slide" hidden><span class="i i-play"></span></button>
           <button class="step prev" title="Previous file" aria-label="Previous file" disabled><span class="i i-prev"></span></button>
           <span class="count"></span>
@@ -264,14 +309,22 @@
     const darkScheme = matchMedia('(prefers-color-scheme: dark)');
     const setTheme = () => {
       const minimal = settings.theme === 'minimal';
-      bar.classList.toggle('dark', !minimal && (isMedia || isPdf || darkScheme.matches));
+      bar.classList.toggle('dark', !minimal && (isMedia || hasEmbed || darkScheme.matches || isDocDarkEnabled(settings, parentDarkReader)));
       applyUiSettings(settings, bar);
     };
-    darkScheme.addEventListener('change', setTheme);
+    darkScheme.addEventListener('change', () => {
+      setTheme();
+      applyDocTheme();
+    });
     setTheme();
-    $('.dir').textContent = folderName;
-    $('.back').addEventListener('click', goToFolder);
+    $('.close-doc').addEventListener('click', () => chrome.runtime.sendMessage({ type: 'sidebar-close' }));
     $('.copy').addEventListener('click', copyPath);
+    const docDarkButton = $('.doc-dark');
+    docDarkButton.hidden = isImage || isVideo;
+    docDarkButton.addEventListener('click', () => {
+      const next = isDocDarkEnabled(settings, parentDarkReader) ? 'off' : 'dark';
+      chrome.storage.sync.set({ docTheme: next });
+    });
     $('.prev').addEventListener('click', () => go({ step: -1 }));
     $('.next').addEventListener('click', () => go({ step: 1 }));
     const slideButton = $('.slide');
@@ -302,8 +355,21 @@
       /* Zoomed with + / - / 1: a fixed width, scrolled in the page. Auto margins
          in a flex body centre it while it's smaller than the window, and,
          unlike centring, still let it scroll from its edge when it's larger. */
-      body:has(> img.fn-zoomed) { display: flex !important; }
-      img.fn-zoomed { flex: none; width: var(--fn-zoom-width) !important; height: auto !important; max-width: none !important; max-height: none !important; position: static !important; margin: auto !important; }`;
+      body:has(> img.fn-zoomed),
+      body:has(> video.fn-video-zoomed) { display: flex !important; }
+      img.fn-zoomed { flex: none; width: var(--fn-zoom-width) !important; height: auto !important; max-width: none !important; max-height: none !important; position: static !important; margin: auto !important; }
+      video.fn-video-zoomed { flex: none; width: var(--fn-video-zoom) !important; height: auto !important; max-width: none !important; max-height: none !important; position: static !important; margin: auto !important; }
+      html.fn-doc-zoomed { overflow: auto !important; overscroll-behavior-x: contain !important; }
+      html.fn-ctrl-held embed,
+      html.fn-ctrl-held object { pointer-events: none !important; }
+      html.fn-embed-dark, html.fn-embed-dark body { background: #181a1b !important; color-scheme: dark !important; }
+      html.fn-embed-dark embed,
+      html.fn-embed-dark object { filter: invert(0.88) hue-rotate(180deg) contrast(0.96) brightness(1.04); }
+      html.fn-text-dark, html.fn-text-dark body { background: var(--fn-text-bg, #181a1b) !important; color: var(--fn-text-fg, #e8e6e3) !important; color-scheme: dark !important; }
+      html.fn-text-dark pre { color: var(--fn-text-fg, #e8e6e3) !important; }
+      html.fn-text-dark .json-formatter-container { background: var(--fn-text-bg, #181a1b) !important; filter: invert(0.88) hue-rotate(180deg); }
+      html.fn-text-dark #webkit-xml-viewer-source-xml,
+      html.fn-text-dark .pretty-print { background: var(--fn-text-bg, #181a1b) !important; color: var(--fn-text-fg, #e8e6e3) !important; }`;
     (document.head || document.documentElement).appendChild(pageStyle);
 
     // Image size next to the name, once it's known.
@@ -315,6 +381,9 @@
     }
 
     let fromExplorer = false;
+    let inSidebar = false;
+    let parentDarkReader = false;
+    let parentPalette = null;
     let position = null;
     let flashTimer;
     // The window's fullscreen and the slideshow are kept by the background, so
@@ -326,6 +395,7 @@
     let peek = false;
     // null: fitted to the window as Chrome does; otherwise a scale (1 = 100 %).
     let zoom = null;
+    let docZoom = 1;
 
     const barShown = () => !bar.hidden;
 
@@ -344,16 +414,92 @@
       flashTimer = setTimeout(restLabel, 1500);
     }
 
+    let drWatcher = null;
+    let loadRefreshBound = false;
+    function applyDocTheme() {
+      const rootEl = document.documentElement;
+      const docDark = isDocDarkEnabled(settings, parentDarkReader);
+      docDarkButton.classList.toggle('on', docDark);
+      docDarkButton.setAttribute('aria-pressed', String(docDark));
+      docDarkButton.title = docDark
+        ? settings.docTheme === 'auto' && parentDarkReader
+          ? 'Document dark mode: On (synced with Dark Reader)'
+          : 'Document dark mode: On'
+        : 'Document dark mode: Off';
+      const wantDark = docDark && !window.FN_FILE_URL && !isImage && !isVideo;
+      if (wantDark && !drWatcher) {
+        drWatcher = watchDarkReader(() => applyDocTheme(), { delayMs: 25 });
+      } else if (!wantDark && drWatcher) {
+        drWatcher.disconnect();
+        drWatcher = null;
+      }
+      const drActive = hasDarkReader();
+
+      if (!wantDark) {
+        rootEl.classList.remove('fn-embed-dark', 'fn-text-dark');
+        rootEl.style.removeProperty('--fn-text-bg');
+        rootEl.style.removeProperty('--fn-text-fg');
+        window.FnDynamicTheme?.disable();
+        return;
+      }
+
+      if (hasEmbed) {
+        rootEl.classList.remove('fn-embed-dark');
+        const embedEl = document.querySelector('embed, object');
+        const drFilteredEmbed = drActive && embedEl && getComputedStyle(embedEl).filter !== 'none';
+        rootEl.classList.toggle('fn-embed-dark', !drFilteredEmbed);
+      } else {
+        rootEl.classList.remove('fn-embed-dark');
+      }
+
+      if (drActive) {
+        rootEl.classList.remove('fn-text-dark');
+        rootEl.style.removeProperty('--fn-text-bg');
+        rootEl.style.removeProperty('--fn-text-fg');
+        window.FnDynamicTheme?.disable();
+        return;
+      }
+
+      const plainTextDark = !hasEmbed && isTextViewer;
+      rootEl.classList.toggle('fn-text-dark', plainTextDark);
+      if (plainTextDark && settings.theme === 'minimal') {
+        const p = minimalPalette(settings.minimalColor);
+        if (p.dark) {
+          rootEl.style.setProperty('--fn-text-bg', p.bg);
+          rootEl.style.setProperty('--fn-text-fg', p.text);
+        }
+      } else if (plainTextDark && parentDarkReader && parentPalette) {
+        rootEl.style.setProperty('--fn-text-bg', parentPalette.bg);
+        rootEl.style.setProperty('--fn-text-fg', parentPalette.fg);
+      } else {
+        rootEl.style.removeProperty('--fn-text-bg');
+        rootEl.style.removeProperty('--fn-text-fg');
+      }
+      if (isHtml) {
+        window.FnDynamicTheme?.enable(parentDarkReader ? parentPalette : null);
+        if (!loadRefreshBound) {
+          loadRefreshBound = true;
+          window.addEventListener('load', () => {
+            if (isDocDarkEnabled(settings, parentDarkReader) && !hasDarkReader()) window.FnDynamicTheme?.refresh();
+          }, { once: true });
+        }
+      } else {
+        window.FnDynamicTheme?.disable();
+      }
+    }
+
     // Whether the bar shows depends only on settings and how the file was opened,
     // so it's decided before the page is revealed. The position needs the folder
     // listing and fills in a moment later without moving anything.
     function updateBar() {
       setTheme();
+      applyDocTheme();
+      $('.close-doc').hidden = !inSidebar;
       const wanted = settings.fileBar === 'always' || (settings.fileBar === 'explorer' && fromExplorer);
       // In fullscreen it lies over the page instead of taking room.
       const inLayout = wanted && !fullscreen;
       bar.hidden = !(inLayout || (wanted && peek));
-      if (isMedia || isPdf) document.body?.classList.toggle('fn-bar-fit', inLayout);
+      if (isMedia || hasEmbed) document.body?.classList.toggle('fn-bar-fit', inLayout);
       else document.documentElement.classList.toggle('fn-bar-push', inLayout);
       document.documentElement.classList.toggle('fn-fullscreen', fullscreen);
       restLabel();
@@ -405,22 +551,154 @@
       flash('Slideshow finished');
     }
 
-    // The point in the middle of the window stays put while zooming.
-    function setZoom(scale) {
+    // The point under (ox, oy) stays put while zooming images.
+    function setZoom(scale, ox = innerWidth / 2, oy = innerHeight / 2) {
       if (!img?.naturalWidth) return;
       const before = img.getBoundingClientRect();
-      const fx = (innerWidth / 2 - before.left) / before.width;
-      const fy = (innerHeight / 2 - before.top) / before.height;
+      const fx = (ox - before.left) / before.width;
+      const fy = (oy - before.top) / before.height;
       zoom = scale === null ? null : Math.min(16, Math.max(0.05, scale));
       img.classList.toggle('fn-zoomed', zoom !== null);
       if (zoom !== null) img.style.setProperty('--fn-zoom-width', `${img.naturalWidth * zoom}px`);
       const after = img.getBoundingClientRect();
       const scroller = document.body.classList.contains('fn-bar-fit') || type === 'image/svg+xml' ? document.body : document.scrollingElement;
-      scroller.scrollBy(after.left + fx * after.width - innerWidth / 2, after.top + fy * after.height - innerHeight / 2);
+      scroller.scrollBy({ left: after.left + fx * after.width - ox, top: after.top + fy * after.height - oy, behavior: 'instant' });
       flash(zoom === null ? 'Fit to window' : `${Math.round(zoom * 100)} %`);
     }
 
-    const zoomBy = (factor) => img && setZoom((zoom ?? img.getBoundingClientRect().width / img.naturalWidth) * factor);
+    const zoomBy = (factor, ox, oy) => img && setZoom((zoom ?? img.getBoundingClientRect().width / img.naturalWidth) * factor, ox, oy);
+
+    function setDocZoom(scale, ox = innerWidth / 2, oy = innerHeight / 2) {
+      const prevZoom = docZoom;
+      docZoom = Math.min(5, Math.max(1, scale));
+      if (Math.abs(docZoom - 1) < 0.01) docZoom = 1;
+      if (docZoom === prevZoom) {
+        if (scale === 1) flash('100 %');
+        return;
+      }
+      const syncDocZoomVar = () => {
+        document.documentElement.classList.toggle('fn-doc-zoomed', docZoom !== 1);
+        if (docZoom === 1) document.documentElement.style.removeProperty('--fn-doc-zoom');
+        else document.documentElement.style.setProperty('--fn-doc-zoom', String(docZoom));
+      };
+      const ratio = docZoom / prevZoom;
+      if (isVideo) {
+        const video = document.querySelector('video');
+        if (!video) return;
+        const before = video.getBoundingClientRect();
+        const fx = before.width ? (ox - before.left) / before.width : 0.5;
+        const fy = before.height ? (oy - before.top) / before.height : 0.5;
+        video.classList.toggle('fn-video-zoomed', docZoom !== 1);
+        if (docZoom !== 1) video.style.setProperty('--fn-video-zoom', `${Math.round(docZoom * 100)}%`);
+        else video.style.removeProperty('--fn-video-zoom');
+        const after = video.getBoundingClientRect();
+        const scroller = document.body.classList.contains('fn-bar-fit') ? document.body : document.scrollingElement;
+        scroller.scrollBy({ left: after.left + fx * after.width - ox, top: after.top + fy * after.height - oy, behavior: 'instant' });
+      } else if (hasEmbed || document.body) {
+        const target = hasEmbed ? document.querySelector('embed, object') : document.body;
+        if (!target) return;
+        const scroller = hasEmbed && document.body.classList.contains('fn-bar-fit') ? document.body : document.scrollingElement;
+        const before = target.getBoundingClientRect();
+        const dx = (ox - before.left) * (ratio - 1);
+        const dy = (oy - before.top) * (ratio - 1);
+        syncDocZoomVar();
+        if (docZoom === 1) {
+          target.style.removeProperty('transform');
+          target.style.removeProperty('transform-origin');
+          target.style.removeProperty('will-change');
+        } else {
+          target.style.transformOrigin = '0 0';
+          target.style.transform = `scale(${docZoom})`;
+          target.style.willChange = 'transform';
+        }
+        scroller.scrollBy({ left: dx, top: dy, behavior: 'instant' });
+        if (docZoom === 1) scroller.scrollLeft = 0;
+      }
+      flash(`${Math.round(docZoom * 100)} %`);
+    }
+
+    let pendingPinchFactor = 1;
+    let pendingPinchX = 0;
+    let pendingPinchY = 0;
+    let pinchRaf = 0;
+    function flushPinchZoom() {
+      pinchRaf = 0;
+      const factor = pendingPinchFactor;
+      pendingPinchFactor = 1;
+      if (!inSidebar || factor === 1) return;
+      if (isImage) zoomBy(factor, pendingPinchX, pendingPinchY);
+      else setDocZoom(docZoom * factor, pendingPinchX, pendingPinchY);
+    }
+
+    function applyPinchFactor(factor, ox, oy) {
+      if (!inSidebar) return;
+      pendingPinchFactor *= factor;
+      pendingPinchX = ox;
+      pendingPinchY = oy;
+      if (!pinchRaf) pinchRaf = requestAnimationFrame(flushPinchZoom);
+    }
+
+    if (inSidebar && hasEmbed) {
+      const setCtrlHeld = (held) => document.documentElement.classList.toggle('fn-ctrl-held', held);
+      window.addEventListener('keydown', (e) => { if (e.key === 'Control') setCtrlHeld(true); }, true);
+      window.addEventListener('keyup', (e) => { if (e.key === 'Control') setCtrlHeld(false); }, true);
+      window.addEventListener('blur', () => setCtrlHeld(false));
+      document.addEventListener('visibilitychange', () => { if (document.hidden) setCtrlHeld(false); });
+      window.addEventListener('message', (e) => {
+        const data = e.data;
+        if (!data || typeof data !== 'object') return;
+        if (data.type === 'fn-embed-zoom-reset') {
+          setDocZoom(1);
+          return;
+        }
+        if (data.type !== 'fn-embed-pinch' || typeof data.factor !== 'number' || !Number.isFinite(data.factor)) return;
+        const embedEl = document.querySelector('embed, object');
+        const rect = embedEl ? embedEl.getBoundingClientRect() : null;
+        const ox = rect && typeof data.clientX === 'number' ? rect.left + data.clientX * docZoom : innerWidth / 2;
+        const oy = rect && typeof data.clientY === 'number' ? rect.top + data.clientY * docZoom : innerHeight / 2;
+        applyPinchFactor(data.factor, ox, oy);
+      });
+    }
+
+    window.addEventListener(
+      'wheel',
+      (e) => {
+        if (!inSidebar || !e.ctrlKey) return;
+        e.preventDefault();
+        applyPinchFactor(Math.exp(-e.deltaY * 0.006), e.clientX, e.clientY);
+      },
+      { passive: false, capture: true }
+    );
+
+    let pinchDist = null;
+    window.addEventListener(
+      'touchstart',
+      (e) => {
+        if (!inSidebar || e.touches.length !== 2) {
+          pinchDist = null;
+          return;
+        }
+        const [a, b] = e.touches;
+        pinchDist = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+      },
+      { passive: true, capture: true }
+    );
+    window.addEventListener(
+      'touchmove',
+      (e) => {
+        if (!inSidebar || e.touches.length !== 2 || !pinchDist) return;
+        const [a, b] = e.touches;
+        const nextDist = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+        if (!nextDist) return;
+        e.preventDefault();
+        applyPinchFactor(nextDist / pinchDist, (a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2);
+        pinchDist = nextDist;
+      },
+      { passive: false, capture: true }
+    );
+    const clearPinch = (e) => { if (e.touches.length < 2) pinchDist = null; };
+    window.addEventListener('touchend', clearPinch);
+    window.addEventListener('touchcancel', clearPinch);
 
     function updatePosition() {
       $('.count').textContent = position ? `${position.index + 1} / ${position.total}` : '';
@@ -445,6 +723,9 @@
       .then(([loaded, state]) => {
         settings = loaded;
         fromExplorer = !!state?.fromExplorer;
+        inSidebar = !!state?.inSidebar;
+        parentDarkReader = !!state?.parentDarkReader;
+        parentPalette = state?.parentPalette || null;
         fullscreen = !!state?.fullscreen;
         slideshow = !!state?.slideshow;
         updateBar();
@@ -455,9 +736,20 @@
         uncloak();
       });
     loadPosition(true);
+    if (!isSubframe) {
+      syncPageHistory(fileUrl);
+      window.addEventListener('pageshow', (e) => {
+        if (e.persisted) syncPageHistory(fileUrl);
+      });
+    }
 
     chrome.runtime.onMessage.addListener((msg) => {
       if (msg.type === 'edge') flash(msg.step > 0 ? 'Last file' : 'First file');
+      if (msg.type === 'parent-dark-reader') {
+        parentDarkReader = !!msg.active;
+        parentPalette = msg.palette || null;
+        updateBar();
+      }
       if (msg.type === 'fullscreen' && msg.on !== fullscreen) {
         fullscreen = msg.on;
         peek = false;

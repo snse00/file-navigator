@@ -10,10 +10,16 @@ let order = []; // indices into tracks, in playing order (shuffled or not)
 let index = 0; // the current track
 let folderCover; // cover.jpg or similar in the folder
 let settings = DEFAULT_SETTINGS;
+let parentDarkReader = false;
+let parentPalette = null;
+let unloaded = false;
+const coverObjectUrls = [];
 
-const startUrl = new URLSearchParams(location.search).get('file');
+const startParams = new URLSearchParams(location.search);
+const startUrl = startParams.get('file');
 const folderUrl = new URL('./', startUrl).href;
 const folderName = decodeURIComponent(new URL(folderUrl).pathname.split('/').at(-2) || '') || '/';
+if (startParams.get('dark') === '1') document.documentElement.classList.add('fn-doc-dark');
 
 // "03 - Song Title.mp3" → "Song Title", "04_night_drive.ogg" → "night drive".
 function prettyName(name) {
@@ -26,23 +32,58 @@ function prettyName(name) {
 
 const time = (s) => (Number.isFinite(s) ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}` : '0:00');
 
-async function init() {
-  settings = await getSettings();
+function syncPlayerTheme() {
   applyUiSettings(settings);
-  $('folder').textContent = folderName;
+  const dark = isDocDarkEnabled(settings, parentDarkReader);
+  const useDark = dark && !hasDarkReader();
+  const root = document.documentElement;
+  root.classList.toggle('fn-doc-dark', useDark);
+  if (useDark && settings.theme !== 'minimal' && parentDarkReader && parentPalette) {
+    root.style.setProperty('--bg', parentPalette.bg);
+    root.style.setProperty('--text', parentPalette.fg);
+  } else {
+    root.style.removeProperty('--bg');
+    root.style.removeProperty('--text');
+  }
+  $('doc-dark').classList.toggle('on', dark);
+  $('doc-dark').setAttribute('aria-pressed', String(dark));
+}
+
+const syncTopHistory = () => syncPageHistory(tracks[index]?.url || startUrl);
+
+async function init() {
+  const isTop = window.top === window;
+  if (isTop) {
+    window.addEventListener('pageshow', (e) => {
+      if (e.persisted) syncTopHistory();
+    });
+  }
+  const [loadedSettings, barState] = await Promise.all([
+    getSettings(),
+    chrome.runtime.sendMessage({ type: 'bar-state', url: startUrl }).catch(() => null),
+  ]);
+  settings = loadedSettings;
+  parentDarkReader = !!barState?.parentDarkReader;
+  parentPalette = barState?.parentPalette || null;
+  syncPlayerTheme();
+  $('close-doc').hidden = isTop;
   $('bar-kind').style.webkitMaskImage = KIND_ICONS.audio;
   document.querySelector('.cover-note').style.webkitMaskImage = KIND_ICONS.audio;
-  const { volume } = await chrome.storage.local.get('volume');
+  const { volume } = await chrome.storage.local.get('volume').catch(() => ({}));
   audio.volume = volume ?? 1;
 
-  const list = await chrome.runtime.sendMessage({ type: 'playlist', url: startUrl });
-  if (list?.error || !list?.files.length) return showMessage(`Could not read the folder. ${list?.error || ''}`);
+  const list = await chrome.runtime.sendMessage({ type: 'playlist', url: startUrl }).catch((err) => ({ error: err.message }));
+  if (list?.error || !list?.files?.length) {
+    if (isTop) syncTopHistory();
+    return showMessage(`Could not read the folder. ${list?.error || ''}`);
+  }
   tracks = list.files.map((f) => ({ ...f, title: prettyName(f.name) }));
   folderCover = list.cover;
   renderTracks();
   makeOrder(Math.max(0, list.index));
   updateModes();
   play(Math.max(0, list.index));
+  if (isTop) syncTopHistory();
   loadDurations();
 }
 
@@ -53,7 +94,7 @@ function play(i, { autoplay = true } = {}) {
   const track = tracks[i];
   audio.src = track.url;
   // The address shows the current track, so reloading and "back to folder" use it.
-  history.replaceState(null, '', `?file=${encodeURIComponent(track.url)}`);
+  history.replaceState(history.state, '', `?file=${encodeURIComponent(track.url)}`);
   $('message').hidden = true;
   showTrack();
   readTags(track).then(() => track === tracks[index] && showTrack());
@@ -135,6 +176,10 @@ function copyPath() {
 }
 
 function goToFolder() {
+  if (window.top !== window) {
+    chrome.runtime.sendMessage({ type: 'sidebar-close' });
+    return;
+  }
   const url = folderUrl + '#' + encodeURIComponent(tracks[index]?.name || '');
   chrome.runtime.sendMessage({ type: 'go', url });
 }
@@ -237,7 +282,10 @@ $('tracks').addEventListener('click', (e) => {
 
 // Track lengths for the list, read one at a time in the background.
 async function loadDurations() {
-  for (const track of tracks) {
+  const trackRows = $('tracks').children;
+  for (let i = 0; i < tracks.length; i++) {
+    if (unloaded) return;
+    const track = tracks[i];
     if (track.duration) continue;
     const probe = Object.assign(new Audio(), { preload: 'metadata' });
     track.duration = await new Promise((resolve) => {
@@ -245,8 +293,10 @@ async function loadDurations() {
       probe.onerror = () => resolve(0);
       probe.src = track.url;
     });
+    probe.onloadedmetadata = probe.onerror = null;
     probe.removeAttribute('src');
-    const len = $('tracks').children[tracks.indexOf(track)]?.querySelector('.len');
+    probe.load();
+    const len = trackRows[i]?.querySelector('.len');
     if (len && track.duration) len.textContent = time(track.duration);
   }
 }
@@ -296,7 +346,11 @@ $('next').addEventListener('click', () => next());
 $('shuffle').addEventListener('click', toggleShuffle);
 $('repeat').addEventListener('click', cycleRepeat);
 $('mute').addEventListener('click', () => (audio.muted = !audio.muted));
-$('back').addEventListener('click', goToFolder);
+$('close-doc').addEventListener('click', () => chrome.runtime.sendMessage({ type: 'sidebar-close' }));
+$('copy-link').addEventListener('click', () => tracks.length && copyPath());
+$('doc-dark').addEventListener('click', () => {
+  chrome.storage.sync.set({ docTheme: isDocDarkEnabled(settings, parentDarkReader) ? 'off' : 'dark' });
+});
 
 document.addEventListener('keydown', (e) => {
   if (e.defaultPrevented) return;
@@ -324,18 +378,97 @@ document.addEventListener('keydown', (e) => {
   action();
 });
 
-// Alt+Shift+Left/Right, handled by the background.
+// Alt+Shift+Left/Right and live Dark Reader sync, handled by the background.
 chrome.runtime.onMessage.addListener((msg) => {
+  if (msg.type === 'parent-dark-reader') {
+    parentDarkReader = !!msg.active;
+    parentPalette = msg.palette || null;
+    syncPlayerTheme();
+    return;
+  }
   if (msg.type !== 'player-step') return;
   if (msg.step > 0) next();
   else previous();
 });
 
+const playerDrWatcher = watchDarkReader(() => syncPlayerTheme());
+window.addEventListener('pagehide', () => {
+  unloaded = true;
+  playerDrWatcher.disconnect();
+  for (const url of coverObjectUrls) URL.revokeObjectURL(url);
+  coverObjectUrls.length = 0;
+});
+
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', syncPlayerTheme);
 chrome.storage.onChanged.addListener(async (_changes, area) => {
   if (area !== 'sync') return;
   settings = await getSettings();
-  applyUiSettings(settings);
+  syncPlayerTheme();
 });
+
+if (window.top !== window) {
+  let playerZoom = 1;
+  let pendingFactor = 1;
+  let zoomRaf = 0;
+  const mainEl = document.querySelector('main');
+  const setPlayerZoom = (scale) => {
+    playerZoom = Math.min(4, Math.max(1, scale));
+    if (Math.abs(playerZoom - 1) < 0.01) playerZoom = 1;
+    if (!mainEl) return;
+    if (playerZoom === 1) {
+      mainEl.style.removeProperty('transform');
+      mainEl.style.removeProperty('transform-origin');
+      mainEl.style.removeProperty('will-change');
+    } else {
+      mainEl.style.transformOrigin = 'top center';
+      mainEl.style.transform = `scale(${playerZoom})`;
+      mainEl.style.willChange = 'transform';
+    }
+  };
+  const queueZoom = (factor) => {
+    pendingFactor *= factor;
+    if (zoomRaf) return;
+    zoomRaf = requestAnimationFrame(() => {
+      zoomRaf = 0;
+      const f = pendingFactor;
+      pendingFactor = 1;
+      if (f !== 1) setPlayerZoom(playerZoom * f);
+    });
+  };
+  window.addEventListener(
+    'wheel',
+    (e) => {
+      if (!e.ctrlKey) return;
+      e.preventDefault();
+      queueZoom(Math.exp(-e.deltaY * 0.006));
+    },
+    { passive: false, capture: true }
+  );
+  let pinchDist = null;
+  window.addEventListener('touchstart', (e) => {
+    if (e.touches.length !== 2) { pinchDist = null; return; }
+    const [a, b] = e.touches;
+    pinchDist = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+  }, { passive: true, capture: true });
+  window.addEventListener('touchmove', (e) => {
+    if (e.touches.length !== 2 || !pinchDist) return;
+    const [a, b] = e.touches;
+    const nextDist = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+    if (!nextDist) return;
+    e.preventDefault();
+    queueZoom(nextDist / pinchDist);
+    pinchDist = nextDist;
+  }, { passive: false, capture: true });
+  const clearPinch = (e) => { if (e.touches.length < 2) pinchDist = null; };
+  window.addEventListener('touchend', clearPinch);
+  window.addEventListener('touchcancel', clearPinch);
+  document.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key === '0') {
+      e.preventDefault();
+      setPlayerZoom(1);
+    }
+  });
+}
 
 // Tags ---------------------------------------------------------------------------
 
@@ -357,7 +490,10 @@ async function readTags(track) {
   if (tags.title) track.title = tags.title;
   if (tags.artist) track.artist = tags.artist;
   if (tags.album) track.album = tags.album;
-  if (tags.picture) track.cover = URL.createObjectURL(tags.picture);
+  if (tags.picture) {
+    track.cover = URL.createObjectURL(tags.picture);
+    coverObjectUrls.push(track.cover);
+  }
   const li = $('tracks').children[tracks.indexOf(track)];
   if (li) {
     li.querySelector('.name').textContent = track.title;

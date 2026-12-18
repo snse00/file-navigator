@@ -49,6 +49,35 @@
   }
 }
 
+html.fn-doc-dark:not(.fn-theme-dark) {
+  color-scheme: dark;
+  --md-bg: #181a1b;
+  --md-text: #e8e6e3;
+  --md-muted: #9e9589;
+  --md-border: #3b4043;
+  --md-subtle: #202325;
+  --md-code: rgba(150, 155, 160, .18);
+  --md-hover: rgba(150, 155, 160, .18);
+  --md-link: #3391ff;
+  --md-switch: #222527;
+  --md-switch-on: #34393b;
+  --hl-keyword: #ff7b72;
+  --hl-string: #a5d6ff;
+  --hl-number: #79c0ff;
+  --hl-comment: #8b949e;
+  --hl-title: #d2a8ff;
+  --hl-type: #ffa657;
+  --hl-tag: #7ee787;
+  --hl-addition: #aff5b4;
+  --hl-deletion: #ffdcd7;
+}
+
+html.fn-doc-dark:not(.fn-theme-dark):not(.fn-video),
+html.fn-doc-dark:not(.fn-theme-dark):not(.fn-video) body {
+  background: var(--md-bg);
+  color: var(--md-text);
+}
+
 html.fn-theme-minimal {
   --md-bg: var(--fn-minimal-bg);
   --md-text: var(--fn-minimal-text);
@@ -86,6 +115,7 @@ html.fn-theme-minimal.fn-theme-dark {
   --hl-deletion: #ffdcd7;
 }
 
+html.fn-theme-minimal:not(.fn-video),
 html.fn-theme-minimal:not(.fn-video) body {
   background: var(--md-bg);
   color: var(--md-text);
@@ -101,7 +131,9 @@ html.fn-theme-minimal.fn-no-borders #fn-view-switch,
 html.fn-theme-minimal.fn-no-borders .markdown pre,
 html.fn-theme-minimal.fn-no-borders .markdown :not(pre) > code,
 html.fn-theme-minimal.fn-no-borders .markdown th,
-html.fn-theme-minimal.fn-no-borders .csv th {
+html.fn-theme-minimal.fn-no-borders .csv th,
+html.fn-theme-minimal.fn-no-borders .fn-code-box,
+html.fn-theme-minimal.fn-no-borders .fn-doc-meta {
   background: var(--fn-minimal-control);
 }
 
@@ -134,14 +166,16 @@ html.fn-rendered body { background: var(--md-bg); }
 /* Pages with a view switch have no body margin in either view, so the switch
    stays put when flipping. Views without their own spacing get the margin
    back as padding, plus room at the top for the switch. */
-html.fn-markdown body, html.fn-csv body { margin: 0; }
-html.fn-markdown:not(.fn-rendered) body, html.fn-csv body { padding: 48px 8px 8px; }
+html.fn-markdown body, html.fn-csv body, html.fn-notebook body, html.fn-code body { margin: 0; }
+html.fn-markdown:not(.fn-rendered) body, html.fn-csv body, html.fn-notebook:not(.fn-rendered) body, html.fn-code:not(.fn-rendered) body { padding: 48px 8px 8px; }
 #fn-rendered[hidden] { display: none; }
 
 #fn-view-switch {
   position: absolute;
   top: 12px;
   right: 16px;
+  transform: scale(calc(1 / var(--fn-doc-zoom, 1)));
+  transform-origin: top right;
   display: flex;
   padding: 2px;
   border: 1px solid var(--md-border);
@@ -276,6 +310,133 @@ html.fn-markdown:not(.fn-rendered) body, html.fn-csv body { padding: 48px 8px 8p
 html.fn-bar-push .csv th { top: 44px; }
 .csv tbody tr:nth-child(even) td { background: color-mix(in srgb, var(--md-subtle) 60%, transparent); }
 .csv tbody tr:hover td { background: var(--md-hover); }
+
+/* Code, XML, JSON, Text & Jupyter Notebooks */
+.code,
+.notebook {
+  max-width: 980px;
+  margin: 0 auto;
+  padding: 20px 24px 64px;
+  color: var(--md-text);
+}
+.code[hidden],
+.notebook[hidden] { display: none; }
+
+.fn-doc-meta {
+  display: inline-flex;
+  align-items: center;
+  margin-bottom: 14px;
+  padding: 4px 10px;
+  border: 1px solid var(--md-border);
+  border-radius: 6px;
+  background: var(--md-subtle);
+  color: var(--md-muted);
+  font: 12px/1.3 system-ui, sans-serif;
+}
+
+.fn-code-box {
+  display: flex;
+  align-items: stretch;
+  overflow: auto;
+  border: 1px solid var(--md-border);
+  border-radius: 8px;
+  background: var(--md-subtle);
+}
+.fn-gutter {
+  flex: none;
+  margin: 0;
+  padding: 14px 12px 14px 14px;
+  border-right: 1px solid var(--md-border);
+  color: var(--md-muted);
+  font: 13px/1.55 ui-monospace, monospace;
+  text-align: right;
+  user-select: none;
+  opacity: .7;
+}
+.fn-code-pre {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 14px 16px;
+  overflow-x: auto;
+  font: 13px/1.55 ui-monospace, monospace;
+  tab-size: 4;
+}
+.fn-code-pre code { font: inherit; background: none; padding: 0; }
+.fn-code-pre a { color: var(--md-link); text-decoration: none; }
+.fn-code-pre a:hover { text-decoration: underline; }
+
+.fn-pt-comment { color: var(--hl-comment); font-style: italic; }
+.fn-pt-string { color: var(--hl-string); }
+.fn-pt-error { color: var(--hl-keyword); font-weight: 600; }
+.fn-pt-warn { color: var(--hl-type); font-weight: 600; }
+.fn-pt-info { color: var(--hl-number); font-weight: 600; }
+
+.fn-parse-error {
+  padding: 10px 14px;
+  border: 1px solid var(--hl-keyword);
+  border-radius: 8px;
+  color: var(--hl-keyword);
+  font: 13px/1.4 system-ui, sans-serif;
+}
+
+.fn-nb-cell { margin-bottom: 18px; }
+.fn-nb-md { max-width: none; padding: 4px 2px; }
+.fn-nb-row {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+}
+.fn-nb-prompt {
+  padding-top: 14px;
+  color: var(--md-muted);
+  font: 12px/1.4 ui-monospace, monospace;
+  text-align: right;
+  user-select: none;
+}
+.fn-nb-outputs {
+  margin: 8px 0 0 74px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.fn-nb-out {
+  padding: 10px 14px;
+  border: 1px solid var(--md-border);
+  border-radius: 8px;
+  background: var(--md-bg);
+  overflow-x: auto;
+}
+.fn-nb-stream {
+  margin: 0;
+  font: 12.5px/1.45 ui-monospace, monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.fn-nb-stderr { color: var(--hl-keyword); }
+.fn-nb-img { max-width: 100%; height: auto; display: block; border-radius: 4px; }
+.fn-nb-svg svg { max-width: 100%; height: auto; display: block; }
+.fn-nb-html { font: 14px/1.5 system-ui, sans-serif; overflow-x: auto; }
+.fn-nb-html table { border-collapse: collapse; }
+.fn-nb-html th, .fn-nb-html td { padding: 4px 10px; border: 1px solid var(--md-border); }
+
+@media (max-width: 640px) {
+  .code, .notebook { padding: 48px 12px 48px; }
+  .fn-nb-row { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .fn-nb-prompt { padding-top: 0; text-align: left; }
+  .fn-nb-outputs { margin-left: 0; }
+}
+
+#fn-view-switch button { transition: background .14s ease, color .14s ease; }
+#fn-view-switch button:focus-visible { outline: 2px solid var(--md-link); outline-offset: -2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}
 .csv .num { text-align: right; font-variant-numeric: tabular-nums; }
 .csv .rownum {
   color: var(--md-muted);

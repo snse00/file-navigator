@@ -87,14 +87,20 @@ html.fn-explorer.fn-theme-minimal.fn-no-borders #fn-explorer .fn-up,
 html.fn-explorer.fn-theme-minimal.fn-no-borders #fn-explorer .fn-filter,
 html.fn-explorer.fn-theme-minimal.fn-no-borders #fn-explorer .fn-layout,
 html.fn-explorer.fn-theme-minimal.fn-no-borders #fn-explorer kbd,
-html.fn-explorer.fn-theme-minimal.fn-no-borders #fn-explorer .fn-thumb {
+html.fn-explorer.fn-theme-minimal.fn-no-borders #fn-explorer .fn-thumb,
+html.fn-explorer.fn-theme-minimal.fn-no-borders #fn-explorer .fn-row-close {
   background: var(--fn-minimal-control);
 }
 
 html.fn-explorer.fn-theme-minimal.fn-no-borders #fn-explorer .fn-up:hover:not(:disabled),
 html.fn-explorer.fn-theme-minimal.fn-no-borders #fn-explorer .fn-filter:focus,
-html.fn-explorer.fn-theme-minimal.fn-no-borders #fn-explorer .fn-layout button[aria-pressed="true"] {
+html.fn-explorer.fn-theme-minimal.fn-no-borders #fn-explorer .fn-layout button[aria-pressed="true"],
+html.fn-explorer.fn-theme-minimal.fn-no-borders #fn-explorer .fn-collapse-btn:hover {
   background: var(--fn-minimal-control-active);
+}
+html.fn-explorer.fn-theme-minimal.fn-no-borders #fn-explorer .fn-row-close:hover {
+  background: #dc2626;
+  color: #ffffff;
 }
 
 html.fn-explorer.fn-theme-minimal:not(.fn-no-borders) #fn-explorer .fn-thumb {
@@ -107,8 +113,8 @@ html.fn-explorer.fn-no-borders #fn-explorer *::after {
   border-color: transparent !important;
 }
 
-/* Hide Chrome's listing; the view below replaces it. */
-html.fn-explorer body > :not(#fn-explorer) { display: none !important; }
+/* Hide Chrome's listing while keeping any Dark Reader injected helper nodes intact. */
+html.fn-explorer body > :not(#fn-explorer):not([class*="darkreader"]) { display: none !important; }
 html:not(.fn-explorer) #fn-explorer { display: none; }
 
 html.fn-explorer body {
@@ -119,9 +125,269 @@ html.fn-explorer body {
 }
 
 #fn-explorer {
+  position: relative;
+  display: flex;
+  flex-direction: row;
+  height: 100vh;
+  overflow: hidden;
+}
+
+#fn-explorer .fn-sidebar {
   display: flex;
   flex-direction: column;
-  height: 100vh;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  flex: none;
+  background: var(--fn-bg);
+  container-type: inline-size;
+  container-name: fn-sidebar;
+}
+
+#fn-explorer.fn-sidebar-mode .fn-sidebar {
+  width: var(--fn-sidebar-width, 280px);
+}
+
+#fn-explorer.fn-sidebar-mode.fn-sidebar-collapsed .fn-sidebar {
+  width: 0;
+  opacity: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+@keyframes fn-peek-in {
+  from { opacity: 0; transform: translate3d(-100%, 0, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+#fn-explorer.fn-sidebar-mode.fn-sidebar-collapsed.fn-sidebar-peek .fn-sidebar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  width: var(--fn-sidebar-width, 280px);
+  z-index: 25;
+  opacity: 1;
+  pointer-events: auto;
+  overflow: visible;
+  border-right: 1px solid var(--fn-border);
+  box-shadow: 4px 0 24px rgba(0, 0, 0, .18);
+  transform: translate3d(0, 0, 0);
+  animation: fn-peek-in .22s cubic-bezier(.22, 1, .36, 1);
+}
+
+#fn-explorer.fn-sidebar-mode.fn-collapsing .fn-sidebar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  width: var(--fn-sidebar-width, 280px);
+  z-index: 20;
+  opacity: 0;
+  pointer-events: none;
+  overflow: visible;
+  transform: translate3d(-100%, 0, 0);
+  transition: transform .22s cubic-bezier(.22, 1, .36, 1), opacity .18s ease;
+  will-change: transform;
+}
+
+#fn-explorer.fn-sidebar-mode.fn-expanding .fn-sidebar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  width: var(--fn-sidebar-width, 280px);
+  z-index: 20;
+  opacity: 0;
+  transform: translate3d(-100%, 0, 0);
+  will-change: transform;
+}
+#fn-explorer.fn-sidebar-mode.fn-expanding.fn-expanding-go .fn-sidebar {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+  transition: transform .22s cubic-bezier(.22, 1, .36, 1), opacity .18s ease;
+}
+
+#fn-explorer .fn-resizer {
+  flex: none;
+  width: 1px;
+  cursor: col-resize;
+  background: transparent;
+  border-left: 1px solid var(--fn-border);
+  position: relative;
+  z-index: 10;
+}
+#fn-explorer .fn-resizer::after {
+  content: '';
+  position: absolute;
+  inset: 0 -3px;
+}
+#fn-explorer .fn-resizer[hidden],
+#fn-explorer.fn-sidebar-collapsed .fn-resizer,
+#fn-explorer.fn-collapsing .fn-resizer,
+#fn-explorer.fn-expanding .fn-resizer {
+  display: none;
+}
+#fn-explorer .fn-resizer:hover,
+#fn-explorer.fn-resizing .fn-resizer {
+  background: var(--fn-hover);
+}
+
+#fn-explorer .fn-viewer-pane {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 100%;
+  opacity: 0;
+  pointer-events: none;
+  overflow: hidden;
+  background: var(--fn-bg);
+}
+#fn-explorer.fn-sidebar-mode .fn-viewer-pane {
+  opacity: 1;
+  pointer-events: auto;
+}
+#fn-explorer.fn-entering .fn-viewer-pane {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: calc(var(--fn-sidebar-width, 280px) + 1px);
+  z-index: 15;
+  opacity: 1;
+  pointer-events: none;
+  transform: translate3d(100%, 0, 0);
+  will-change: transform;
+}
+#fn-explorer.fn-entering.fn-entering-go .fn-viewer-pane {
+  transform: translate3d(0, 0, 0);
+  transition: transform .24s cubic-bezier(.22, 1, .36, 1);
+  pointer-events: auto;
+}
+#fn-explorer.fn-exiting .fn-viewer-pane {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: calc(var(--fn-sidebar-width, 280px) + 1px);
+  z-index: 15;
+  opacity: 1;
+  pointer-events: none;
+  transform: translate3d(0, 0, 0);
+  will-change: transform;
+}
+#fn-explorer.fn-exiting.fn-exiting-go .fn-viewer-pane {
+  transform: translate3d(100%, 0, 0);
+  transition: transform .22s cubic-bezier(.4, 0, .2, 1);
+}
+#fn-explorer .fn-doc-frame {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  color-scheme: normal;
+  background: var(--fn-bg);
+}
+#fn-explorer .fn-viewer-pane.fn-viewer-dark,
+#fn-explorer .fn-viewer-pane.fn-viewer-dark .fn-doc-frame:not(.fn-frame-dark) {
+  background: var(--fn-dr-pane-bg, #181a1b);
+}
+#fn-explorer .fn-viewer-pane.fn-viewer-dark .fn-doc-frame {
+  transition: opacity 120ms ease 80ms;
+}
+#fn-explorer .fn-viewer-pane.fn-viewer-dark .fn-doc-frame.fn-frame-loading {
+  opacity: 0;
+  transition: none;
+}
+#fn-explorer .fn-doc-frame.fn-frame-dark {
+  background: #ffffff;
+  filter: invert(0.88) hue-rotate(180deg) contrast(0.96) brightness(1.04);
+}
+
+#fn-explorer.fn-resizing .fn-collapse-zone {
+  transition: none;
+}
+#fn-explorer.fn-resizing .fn-doc-frame {
+  pointer-events: none;
+}
+
+#fn-explorer .fn-collapse-zone {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  transform: translate3d(var(--fn-sidebar-width, 280px), -50%, 0);
+  width: 40px;
+  height: 130px;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  padding: 0;
+  transition: transform .22s cubic-bezier(.22, 1, .36, 1);
+}
+#fn-explorer .fn-collapse-zone[hidden] {
+  display: none;
+}
+#fn-explorer.fn-sidebar-collapsed .fn-collapse-zone {
+  transform: translate3d(0, -50%, 0);
+  justify-content: flex-start;
+}
+#fn-explorer.fn-sidebar-collapsed.fn-sidebar-peek .fn-collapse-zone {
+  transform: translate3d(var(--fn-sidebar-width, 280px), -50%, 0);
+}
+#fn-explorer .fn-collapse-btn {
+  position: relative;
+  overflow: hidden;
+  width: 26px;
+  height: 54px;
+  border: 1px solid var(--fn-border);
+  border-left: 0;
+  border-radius: 0 8px 8px 0;
+  background: var(--fn-bg);
+  color: var(--fn-text);
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .18s ease, background .14s ease, transform .18s ease;
+}
+#fn-explorer .fn-collapse-btn::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--fn-accent) 22%, transparent);
+  transform: scaleX(0);
+  transform-origin: left center;
+  opacity: 0;
+  pointer-events: none;
+}
+#fn-explorer.fn-sidebar-collapsed.fn-peek-arming .fn-collapse-btn {
+  transform: translateX(2px);
+}
+#fn-explorer.fn-sidebar-collapsed.fn-peek-arming .fn-collapse-btn::after {
+  opacity: 1;
+  transform: scaleX(1);
+  transition: transform 900ms ease-in, opacity 120ms ease;
+}
+#fn-explorer .fn-collapse-zone:hover .fn-collapse-btn,
+#fn-explorer .fn-collapse-zone:focus-within .fn-collapse-btn,
+#fn-explorer.fn-sidebar-collapsed.fn-sidebar-peek .fn-collapse-btn {
+  opacity: 1;
+  pointer-events: auto;
+}
+#fn-explorer .fn-collapse-btn:hover {
+  background: var(--fn-hover);
+}
+#fn-explorer .fn-collapse-btn::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M11 17l-5-5 5-5M18 17l-5-5 5-5'/%3E%3C/svg%3E") center / 16px no-repeat;
+}
+#fn-explorer.fn-sidebar-collapsed .fn-collapse-btn::before {
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 17l5-5-5-5M13 17l5-5-5-5'/%3E%3C/svg%3E");
+}
+#fn-explorer.fn-sidebar-collapsed.fn-sidebar-peek .fn-collapse-btn::before {
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M9 6v12M15 6v12'/%3E%3C/svg%3E");
 }
 
 #fn-explorer button,
@@ -149,6 +415,24 @@ html.fn-explorer body {
   background: var(--fn-bg);
   cursor: pointer;
   position: relative;
+  transition: opacity .18s ease, transform .24s cubic-bezier(.22, 1, .36, 1);
+}
+#fn-explorer.fn-sidebar-mode .fn-bar {
+  padding: 10px 12px;
+}
+#fn-explorer.fn-sidebar-mode .fn-up {
+  position: absolute;
+  left: 12px;
+  opacity: 0;
+  transform: translate3d(-40px, 0, 0);
+  pointer-events: none;
+}
+#fn-explorer.fn-sidebar-mode .fn-crumbs {
+  gap: 1px;
+  font-size: 13px;
+}
+#fn-explorer.fn-sidebar-mode .fn-crumb {
+  padding: 3px 4px;
 }
 #fn-explorer .fn-up::before {
   content: '';
@@ -207,6 +491,7 @@ html.fn-explorer body {
   align-items: center;
   padding: 0 12px;
 }
+#fn-explorer .fn-row { cursor: pointer; }
 
 #fn-explorer .fn-head {
   position: sticky;
@@ -247,6 +532,46 @@ html.fn-explorer body {
 }
 #fn-explorer .fn-row:hover { background: var(--fn-hover); }
 #fn-explorer .fn-row.fn-selected { background: var(--fn-selected); }
+#fn-explorer .fn-row.fn-active-doc {
+  position: relative;
+  padding-right: 36px;
+  background: color-mix(in srgb, var(--fn-selected) 72%, var(--fn-hover));
+}
+#fn-explorer .fn-grid .fn-row.fn-active-doc {
+  padding-right: 8px;
+}
+#fn-explorer .fn-row-close {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--fn-text) 10%, transparent);
+  color: var(--fn-text);
+  cursor: pointer;
+  z-index: 2;
+  transition: background .14s ease, color .14s ease;
+}
+#fn-explorer .fn-grid .fn-row-close {
+  top: 10px;
+  right: 10px;
+  transform: none;
+}
+#fn-explorer .fn-row-close::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M18 6 6 18M6 6l12 12'/%3E%3C/svg%3E") center / 13px no-repeat;
+}
+#fn-explorer .fn-row-close:hover {
+  background: #dc2626;
+  color: #ffffff;
+}
 
 #fn-explorer .fn-name {
   display: flex;
@@ -317,6 +642,41 @@ html.fn-explorer body {
 #fn-explorer .fn-key-extra { margin-left: 6px; }
 #fn-explorer .fn-count { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #fn-explorer .fn-keys { text-align: end; }
+
+#fn-explorer.fn-sidebar-mode .fn-foot { padding: 6px 12px; }
+#fn-explorer.fn-sidebar-mode .fn-keys { display: none; }
+
+#fn-explorer .fn-sidebar-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px 10px;
+  background: var(--fn-surface);
+  border-top: 1px solid var(--fn-border);
+}
+#fn-explorer.fn-entering .fn-sidebar-controls {
+  opacity: 0;
+  transform: translate3d(0, 100%, 0);
+  will-change: transform, opacity;
+}
+#fn-explorer.fn-entering.fn-entering-go .fn-sidebar-controls {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+  transition: transform .24s cubic-bezier(.22, 1, .36, 1), opacity .2s ease;
+}
+#fn-explorer .fn-sidebar-controls[hidden] { display: none; }
+#fn-explorer .fn-sidebar-controls .fn-filter {
+  flex: 1 1 120px;
+  width: auto;
+  min-width: 0;
+}
+#fn-explorer .fn-controls-pair {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
 
 /* Settings button */
 #fn-explorer .fn-settings {
@@ -432,6 +792,25 @@ html.fn-explorer body {
 }
 #fn-explorer.fn-layout-grid .fn-col { justify-content: flex-start; }
 
+#fn-explorer.fn-sidebar-mode .fn-rows.fn-grid {
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: 6px;
+}
+
+@container fn-sidebar (max-width: 360px) {
+  #fn-explorer .fn-head,
+  #fn-explorer .fn-row {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 0 8px;
+  }
+  #fn-explorer .fn-size,
+  #fn-explorer .fn-date,
+  #fn-explorer .fn-col-size,
+  #fn-explorer .fn-col-mtime {
+    display: none;
+  }
+}
+
 @media (max-width: 640px) {
   #fn-explorer .fn-head,
   #fn-explorer .fn-row { grid-template-columns: minmax(0, 1fr) 5.5rem; }
@@ -440,4 +819,32 @@ html.fn-explorer body {
   #fn-explorer .fn-filter { width: 120px; }
   #fn-explorer .fn-rows.fn-grid { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); }
   #fn-explorer .fn-key-extra { display: none; }
+}
+
+#fn-explorer .fn-up:focus-visible,
+#fn-explorer .fn-crumb:focus-visible,
+#fn-explorer .fn-layout button:focus-visible,
+#fn-explorer .fn-settings:focus-visible,
+#fn-explorer .fn-row:focus-visible,
+#fn-explorer .fn-row-close:focus-visible,
+#fn-explorer .fn-collapse-btn:focus-visible {
+  outline: 2px solid var(--fn-accent);
+  outline-offset: -2px;
+}
+
+#fn-explorer .fn-row,
+#fn-explorer a.fn-crumb,
+#fn-explorer .fn-filter,
+#fn-explorer .fn-layout button,
+#fn-explorer .fn-settings {
+  transition: background .14s ease, color .14s ease, border-color .14s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #fn-explorer *,
+  #fn-explorer *::before,
+  #fn-explorer *::after {
+    transition: none !important;
+    animation: none !important;
+  }
 }

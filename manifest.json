@@ -29,8 +29,9 @@
       }
    },
    "content_scripts": [ {
+      "all_frames": true,
       "exclude_matches": [ "file:///*/", "file:///" ],
-      "js": [ "shared.js", "content.js" ],
+      "js": [ "shared.js", "dynamic-theme.js", "content.js" ],
       "matches": [ "file:///*" ],
       "run_at": "document_start"
    }, {
@@ -61,6 +62,6 @@
    "version": "1.0.0",
    "web_accessible_resources": [ {
       "matches": [ "file:///*" ],
-      "resources": [ "viewer.html", "player.html" ]
+      "resources": [ "viewer.html", "player.html", "icons/icons8-folder-48.svg" ]
    } ]
 }

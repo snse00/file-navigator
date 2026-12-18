@@ -222,15 +222,23 @@ form.addEventListener('change', async (e) => {
   if (el.name === 'theme' || el.name === 'showBorders') {
     syncAppearanceUi(formAppearanceSettings());
   }
-  await chrome.storage.sync.set({ [el.name]: value });
-  showSaved();
+  try {
+    await chrome.storage.sync.set({ [el.name]: value });
+    showSaved();
+  } catch {
+    // Ignore transient storage errors without crashing options controls.
+  }
 });
 
 chrome.storage.onChanged.addListener((_changes, area) => area === 'sync' && load(true));
 
 async function showStartFolder() {
-  const url = await chrome.runtime.sendMessage({ type: 'start-folder' });
-  document.getElementById('start-folder-now').textContent = url ? decodeURIComponent(url.replace(/^file:\/\//, '')) : '?';
+  try {
+    const url = await chrome.runtime.sendMessage({ type: 'start-folder' });
+    document.getElementById('start-folder-now').textContent = url ? decodeURIComponent(url.replace(/^file:\/\//, '')) : '?';
+  } catch {
+    document.getElementById('start-folder-now').textContent = '?';
+  }
 }
 form.addEventListener('change', (e) => e.target.name === 'startFolder' && setTimeout(showStartFolder, 100));
 

@@ -55,6 +55,17 @@
         </div>
         <p class="hint">Colors uses a single base color across the whole interface, with subtle shade offsets when borders are off.</p>
         <label class="check"><input type="checkbox" name="showBorders"> Show borders in the user interface</label>
+        <div class="row">
+          <label for="docTheme">Document dark mode</label>
+          <select id="docTheme" name="docTheme">
+            <option value="auto">Auto (match dark theme / Dark Reader)</option>
+            <option value="dark">Always dark (HTML, Text, Docs, PDF)</option>
+            <option value="off">Off (original document / Dark Reader only)</option>
+          </select>
+        </div>
+        <p class="hint">In Auto mode, documents (HTML, Text, Markdown, CSV, PDFs) dynamically match dark UI themes and sync with Dark Reader when active on the folder tab, using per-element CSS re-theming without color-inverting images. Yields automatically whenever Dark Reader injects directly.</p>
+        <label class="check"><input type="checkbox" name="darkenExternalViewers"> Darken embedded third-party viewers (Offline Docs, external PDF extensions)</label>
+        <p class="hint">Applies a CSS dark filter when Chrome opens a document inside another extension's isolated viewer in the right sidebar where Dark Reader cannot inject scripts directly.</p>
       </section>
 
       <section class="card">
@@ -138,6 +149,13 @@
       <section class="card">
         <h2>Folder view</h2>
         <label class="check"><input type="checkbox" name="folderView"> Show folders as a file explorer instead of Chrome's plain listing</label>
+        <div class="row">
+          <label for="fileOpenMode">Open files in</label>
+          <select id="fileOpenMode" name="fileOpenMode">
+            <option value="sidebar">Files Sidebar (split view)</option>
+            <option value="page">Full tab (classic)</option>
+          </select>
+        </div>
         <div class="row">
           <label for="openWith">Open files and folders with</label>
           <select id="openWith" name="openWith">
