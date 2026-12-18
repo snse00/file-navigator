@@ -213,7 +213,7 @@ const slideshowKey = (tabId) => `slideshow:${tabId}`;
 
 // F switches the browser window to fullscreen (page fullscreen would end at the
 // next file) and back to how it was before, e.g. maximized.
-async function setFullscreen(windowId, on, tabId) {
+async function setFullscreen(windowId, on, tabId, { viewerFullscreen = false } = {}) {
   const key = `window-state:${windowId}`;
   const win = await chrome.windows.get(windowId);
   if (on && win.state !== 'fullscreen') {
@@ -224,14 +224,17 @@ async function setFullscreen(windowId, on, tabId) {
     await chrome.windows.update(windowId, { state: before && before !== 'fullscreen' ? before : 'normal' });
   }
   const { state } = await chrome.windows.get(windowId);
-  chrome.tabs.sendMessage(tabId, { type: 'fullscreen', on: state === 'fullscreen' }).catch(() => {});
+  const active = state === 'fullscreen';
+  chrome.tabs.sendMessage(tabId, { type: 'fullscreen', on: active, viewerFullscreen: active && viewerFullscreen }).catch(() => {});
 }
 
 // Lets the window's active tab know, also when F11 changed it.
 async function tellFullscreen(windowId) {
   const win = await chrome.windows.get(windowId, { populate: true });
   const tab = win.tabs.find((t) => t.active);
-  if (tab) chrome.tabs.sendMessage(tab.id, { type: 'fullscreen', on: win.state === 'fullscreen' }).catch(() => {});
+  if (!tab) return;
+  const active = win.state === 'fullscreen';
+  chrome.tabs.sendMessage(tab.id, { type: 'fullscreen', on: active, ...(active ? {} : { viewerFullscreen: false }) }).catch(() => {});
 }
 
 chrome.windows.onBoundsChanged.addListener((win) => tellFullscreen(win.id).catch(() => {}));
@@ -544,7 +547,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       );
     return true;
   } else if (msg.type === 'fullscreen') {
-    setFullscreen(tab.windowId, msg.on, tab.id).catch(console.error);
+    setFullscreen(tab.windowId, msg.on, tab.id, { viewerFullscreen: !!msg.inSidebar }).catch(console.error);
   } else if (msg.type === 'slideshow') {
     chrome.storage.session.set({ [slideshowKey(tab.id)]: msg.on });
   } else if (msg.type === 'position') {

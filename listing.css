@@ -246,6 +246,15 @@ html.fn-explorer body {
   opacity: 1;
   pointer-events: auto;
 }
+#fn-explorer.fn-viewer-fullscreen .fn-sidebar,
+#fn-explorer.fn-viewer-fullscreen .fn-resizer,
+#fn-explorer.fn-viewer-fullscreen .fn-collapse-zone {
+  display: none !important;
+}
+#fn-explorer.fn-viewer-fullscreen .fn-viewer-pane {
+  flex: 1 1 100%;
+  width: 100%;
+}
 #fn-explorer.fn-entering .fn-viewer-pane {
   position: absolute;
   top: 0;

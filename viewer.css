@@ -174,8 +174,6 @@ html.fn-markdown:not(.fn-rendered) body, html.fn-csv body, html.fn-notebook:not(
   position: absolute;
   top: 12px;
   right: 16px;
-  transform: scale(calc(1 / var(--fn-doc-zoom, 1)));
-  transform-origin: top right;
   display: flex;
   padding: 2px;
   border: 1px solid var(--md-border);
@@ -307,7 +305,7 @@ html.fn-markdown:not(.fn-rendered) body, html.fn-csv body, html.fn-notebook:not(
   background: var(--md-subtle);
   font-weight: 600;
 }
-html.fn-bar-push .csv th { top: 44px; }
+html.fn-bar-push:not(.fn-doc-zoomed) .csv th { top: 44px; }
 .csv tbody tr:nth-child(even) td { background: color-mix(in srgb, var(--md-subtle) 60%, transparent); }
 .csv tbody tr:hover td { background: var(--md-hover); }
 
@@ -457,3 +455,72 @@ html.fn-video body {
 }
 html.fn-video video { max-width: 100%; max-height: 100%; }
 .video-error { max-width: 36em; padding: 0 24px; color: #ccc; font: 15px/1.5 system-ui, sans-serif; text-align: center; }
+
+/* Non-previewable file fallback card */
+html.fn-unsupported-doc,
+html.fn-unsupported-doc body {
+  height: 100%;
+  margin: 0;
+  background: var(--md-bg);
+  color: var(--md-text);
+}
+html.fn-unsupported-doc body {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  box-sizing: border-box;
+  font: 14px/1.5 system-ui, sans-serif;
+}
+.fn-unsupported {
+  max-width: 420px;
+  width: 100%;
+  padding: 28px 24px;
+  border: 1px solid var(--md-border);
+  border-radius: 12px;
+  background: var(--md-subtle);
+  text-align: center;
+}
+.fn-unsupported-icon {
+  display: block;
+  width: 40px;
+  height: 40px;
+  margin: 0 auto 14px;
+  background: var(--md-muted);
+  -webkit-mask: center / contain no-repeat;
+}
+.fn-unsupported-title {
+  margin: 0 0 6px;
+  font-size: 16px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.fn-unsupported-meta {
+  margin: 0 0 8px;
+  color: var(--md-muted);
+  font-size: 13px;
+}
+.fn-unsupported-note {
+  margin: 0 0 18px;
+  color: var(--md-muted);
+}
+.fn-unsupported-action {
+  padding: 8px 16px;
+  border: 1px solid var(--md-border);
+  border-radius: 8px;
+  background: var(--md-switch-on);
+  color: var(--md-text);
+  font: 13px/1.2 system-ui, sans-serif;
+  font-weight: 500;
+  cursor: pointer;
+}
+.fn-unsupported-action:hover {
+  background: var(--md-hover);
+}
+html.fn-theme-minimal.fn-no-borders .fn-unsupported,
+html.fn-theme-minimal.fn-no-borders .fn-unsupported-action {
+  background: var(--fn-minimal-control);
+}
+html.fn-theme-minimal.fn-no-borders .fn-unsupported-action:hover {
+  background: var(--fn-minimal-control-active);
+}

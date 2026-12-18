@@ -11,10 +11,11 @@ const fragment = decodeURIComponent(requested.hash.slice(1));
 requested.hash = '';
 
 const fileName = decodeURIComponent(requested.pathname.split('/').pop());
-const isVideo = VIEWER_VIDEO_EXTS.includes(extOf(fileName));
+const isVideo = categoryOf(fileName) === 'video';
+const isUnsupported = params.get('unsupported') === '1';
 
 window.FN_FILE_URL = requested.href;
-window.FN_CONTENT_TYPE = isVideo ? 'video/quicktime' : 'text/plain';
+window.FN_CONTENT_TYPE = isVideo ? 'video/mp4' : isUnsupported ? 'application/x-fn-unsupported' : 'text/plain';
 document.title = fileName;
 
 let parentDarkReader = params.get('dark') === '1';
@@ -70,6 +71,7 @@ const format = Object.entries(VIEWS).find(([, v]) => v.matches(fileName))?.[0];
 // This script runs in <head>, so the file can arrive before the page exists.
 const loaded =
   !isVideo &&
+  !isUnsupported &&
   new Promise((resolve) => {
     const xhr = new XMLHttpRequest();
     xhr.open('GET', FN_FILE_URL);
@@ -80,6 +82,7 @@ const loaded =
 
 document.addEventListener('DOMContentLoaded', async () => {
   if (isVideo) return showVideo();
+  if (isUnsupported) return showUnsupported();
   const text = await loaded;
   document.getElementById('fn-text').textContent = text;
   if (!format) return;
@@ -557,7 +560,7 @@ function renderCsv(text, container) {
   container.append(note);
 }
 
-// Video -----------------------------------------------------------------------
+// Video & Non-previewable Fallback --------------------------------------------
 
 function showVideo() {
   document.documentElement.classList.add('fn-video');
@@ -569,4 +572,50 @@ function showVideo() {
     video.replaceWith(message);
   });
   document.body.replaceChildren(video);
+}
+
+function showUnsupported() {
+  document.documentElement.classList.add('fn-unsupported-doc');
+  const card = document.createElement('div');
+  card.className = 'fn-unsupported';
+
+  const icon = document.createElement('span');
+  icon.className = 'fn-unsupported-icon';
+  const kind = kindOf(fileName);
+  icon.style.webkitMaskImage = KIND_ICONS[kind] || KIND_ICONS.other;
+
+  const title = document.createElement('h1');
+  title.className = 'fn-unsupported-title';
+  title.textContent = fileName;
+
+  const ext = extOf(fileName);
+  const meta = document.createElement('p');
+  meta.className = 'fn-unsupported-meta';
+  meta.textContent = ext ? `${ext.toUpperCase()} file` : 'File';
+
+  const note = document.createElement('p');
+  note.className = 'fn-unsupported-note';
+  note.textContent = "This file type can't be previewed inline.";
+
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'fn-unsupported-action';
+  btn.textContent = 'Open / Download';
+  btn.addEventListener('click', () => {
+    chrome.runtime.sendMessage({ type: 'open', url: FN_FILE_URL, newTab: true }).catch(() => {});
+  });
+
+  card.append(icon, title, meta, note, btn);
+  document.body.replaceChildren(card);
+
+  const dirUrl = new URL('./', FN_FILE_URL).href;
+  chrome.runtime
+    .sendMessage({ type: 'list-dir', dirUrl })
+    .then((res) => {
+      const entry = res?.entries?.find((e) => !e.isDir && e.name === fileName);
+      if (entry?.sizeText) {
+        meta.textContent = ext ? `${ext.toUpperCase()} file · ${entry.sizeText}` : entry.sizeText;
+      }
+    })
+    .catch(() => {});
 }

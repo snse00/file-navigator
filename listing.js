@@ -62,6 +62,8 @@
   let drWatcher = null;
   let docFrameHasScript = false;
   let frameDarkTimer;
+  let activePane = 'sidebar';
+  let viewerFullscreen = false;
 
   const enabled = () => document.documentElement.classList.contains('fn-explorer');
 
@@ -340,6 +342,26 @@
     document.body.append(app);
     observeCrumbs(bar.querySelector('.fn-crumbs'));
     bindResizer();
+
+    sidebar.addEventListener('pointerdown', () => {
+      activePane = 'sidebar';
+    });
+    viewerPane.addEventListener('pointerdown', () => {
+      activePane = 'viewer';
+    });
+    window.addEventListener('focus', () => {
+      if (document.activeElement !== ui?.docFrame) activePane = 'sidebar';
+    });
+    window.addEventListener('blur', () => {
+      setTimeout(() => {
+        if (sidebarOpen && document.activeElement === ui?.docFrame) activePane = 'viewer';
+      }, 0);
+    });
+    window.addEventListener('message', (e) => {
+      if (e.data?.type === 'fn-viewer-focus' && e.source === ui?.docFrame?.contentWindow) {
+        activePane = 'viewer';
+      }
+    });
 
     layout = defaultLayout();
     applySidebarWidth();
@@ -906,7 +928,7 @@
     ui.docFrame.classList.toggle('fn-frame-dark', darkWanted);
   }
 
-  function setDocFrameUrl(targetUrl) {
+  function setDocFrameUrl(targetUrl, { focusFrame = false } = {}) {
     if (!ui) return;
     const isDark = isDocDarkEnabled(settings, lastDarkReader === true);
     let resolvedUrl = targetUrl;
@@ -938,6 +960,9 @@
       'load',
       () => {
         clearTimeout(frameDarkTimer);
+        if (focusFrame && activePane === 'viewer' && ui?.docFrame === frame) {
+          frame.focus({ preventScroll: true });
+        }
         if (docFrameHasScript) {
           syncDocFrameDark();
           revealFrame();
@@ -952,7 +977,7 @@
     ui.docFrame = frame;
   }
 
-  async function openInSidebarUrl(rawUrl, { record = true, selectInList = true, collapsed, animate = true } = {}) {
+  async function openInSidebarUrl(rawUrl, { record = true, selectInList = true, collapsed, animate = true, focusViewer = false } = {}) {
     syncDarkReaderState();
     const url = rawUrl.split('#')[0];
     const hash = rawUrl.includes('#') ? rawUrl.slice(rawUrl.indexOf('#')) : '';
@@ -966,7 +991,7 @@
     setSidebarMode(true);
     if (collapsed !== undefined) setSidebarCollapsed(!!collapsed, animate && wasSidebarMode);
     if (sidebarPeek) setSidebarPeek(false);
-    setDocFrameUrl(openUrl(url + hash, settings));
+    setDocFrameUrl(openSidebarUrl(url + hash, settings), { focusFrame: focusViewer });
     const matchIndex = visible.findIndex((e) => e.href.split('#')[0] === url);
     if (selectInList && matchIndex !== -1) select(matchIndex);
     syncActiveDocRow();
@@ -985,6 +1010,12 @@
     clearTimeout(frameDarkTimer);
     docFrameHasScript = false;
     sidebarOpen = false;
+    activePane = 'sidebar';
+    if (viewerFullscreen) {
+      viewerFullscreen = false;
+      chrome.runtime.sendMessage({ type: 'fullscreen', on: false }).catch(() => {});
+    }
+    ui?.app?.classList.remove('fn-viewer-fullscreen');
     activeDocUrl = null;
     activeDocRawUrl = null;
     syncActiveDocRow();
@@ -1132,7 +1163,7 @@
   }
 
   function onKey(e) {
-    if (!enabled() || e.defaultPrevented) return;
+    if (!enabled() || e.defaultPrevented || (sidebarOpen && activePane !== 'sidebar')) return;
     const inFilter = document.activeElement === ui.filter;
     if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
       e.preventDefault();
@@ -1179,10 +1210,15 @@
 
   chrome.runtime.onMessage.addListener((msg) => {
     if (!built) return;
-    if (msg.type === 'sidebar-open' && msg.url) openInSidebarUrl(msg.url);
+    if (msg.type === 'sidebar-open' && msg.url) openInSidebarUrl(msg.url, { focusViewer: activePane === 'viewer' });
     else if (msg.type === 'sidebar-browse' && msg.url) browseSidebarFolder(msg.url);
     else if (msg.type === 'sidebar-close') exitSidebar();
-    else if (msg.type === 'sidebar-frame-script') {
+    else if (msg.type === 'fullscreen') {
+      if (typeof msg.viewerFullscreen === 'boolean') {
+        viewerFullscreen = msg.viewerFullscreen && sidebarOpen;
+        ui.app.classList.toggle('fn-viewer-fullscreen', viewerFullscreen);
+      }
+    } else if (msg.type === 'sidebar-frame-script') {
       if (sidebarOpen) {
         if (msg.url) {
           const nextUrl = msg.url.split('#')[0];

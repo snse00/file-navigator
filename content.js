@@ -79,16 +79,18 @@
 
     const isImage = type.startsWith('image/');
     // Chrome renders any text file (txt, md, json, ...) with a top-level <pre>.
-    const isMedia = isImage || /^(video|audio)\//.test(type);
-    const isVideo = type.startsWith('video/');
+    const isVideo = type.startsWith('video/') || (!window.FN_FILE_URL && !!document.querySelector('body > video'));
+    const isMedia = isImage || isVideo || /^audio\//.test(type);
+    const isUnsupported = type === 'application/x-fn-unsupported';
     const isPdf = type === 'application/pdf';
     const isHtml = /html/.test(type) && !window.FN_FILE_URL;
-    const hasEmbed = isPdf || (!isHtml && !isImage && !isMedia && !!document.querySelector('embed, object'));
+    const hasEmbed = isPdf || (!isHtml && !isImage && !isMedia && !isUnsupported && !!document.querySelector('embed, object'));
     const isTextViewer =
       !/html/.test(type) &&
       !hasEmbed &&
       !isImage &&
       !isMedia &&
+      !isUnsupported &&
       (!!document.querySelector('body > pre') || !!document.getElementById('webkit-xml-viewer-source-xml'));
 
     // Navigation goes through the background, which also handles the text viewer.
@@ -139,10 +141,10 @@
         if (plain && key === 'End') return () => go({ to: 'last' });
         if (plain && key === ' ') return () => setSlideshow(!slideshow, true);
         // + needs Shift on some keyboards, so Shift is fine for the zoom keys.
-        if (key === '+' || key === '=') return () => zoomBy(1.25);
-        if (key === '-') return () => zoomBy(1 / 1.25);
-        if (key === '0') return () => setZoom(null);
-        if (key === '1') return () => setZoom(1);
+        if (key === '+' || key === '=') return () => (inSidebar ? zoomMediaBy(1.25) : zoomBy(1.25));
+        if (key === '-') return () => (inSidebar ? zoomMediaBy(1 / 1.25) : zoomBy(1 / 1.25));
+        if (key === '0') return () => (inSidebar ? setMediaZoom(1) : setZoom(null));
+        if (key === '1') return () => (inSidebar ? setMediaActualSize() : setZoom(1));
       }
       if ((isImage || isVideo) && (key === 'f' || key === 'F')) return toggleFullscreen;
       if ((isImage || isVideo) && (key === 's' || key === 'S')) return () => setSlideshow(!slideshow, true);
@@ -163,9 +165,9 @@
         return isImage ? copyImage() : copyPath();
       }
       // Ctrl+0 resets independent document zoom when zoomed in Sidebar mode.
-      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key === '0' && inSidebar) {
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key === '0' && inSidebar && !hasEmbed && !isUnsupported) {
         e.preventDefault();
-        return isImage ? setZoom(null) : setDocZoom(1);
+        return isImage || isVideo ? setMediaZoom(1) : setDocZoom(1);
       }
       if (e.altKey || e.ctrlKey || e.metaKey) return;
       const action = keyAction(e);
@@ -183,7 +185,10 @@
     const host = document.createElementNS(XHTML, 'div');
     host.setAttribute('data-fn-ignore', '1');
     const root = host.attachShadow({ mode: 'closed' });
-    const markup = `
+    const labelHost = document.createElementNS(XHTML, 'div');
+    labelHost.setAttribute('data-fn-ignore', '1');
+    const labelRoot = labelHost.attachShadow({ mode: 'closed' });
+    const labelMarkup = `
       <style>
         .label {
           position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); z-index: 2147483647;
@@ -192,7 +197,12 @@
           max-width: 90vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
         }
         .label.visible { opacity: 1; }
-
+      </style>
+      <div class="label"></div>`;
+    const parsedLabel = new DOMParser().parseFromString(labelMarkup, 'text/html');
+    labelRoot.append(...parsedLabel.head.childNodes, ...parsedLabel.body.childNodes);
+    const markup = `
+      <style>
         /* Colours match the folder view (listing.css). */
         .bar {
           --bg: #fbfbfa; --text: #1d1d1b; --muted: #6b6b66; --border: #e4e4e0; --hover: #efefec;
@@ -203,6 +213,17 @@
           display: flex; align-items: center; gap: 4px;
           font: 13px/1.2 system-ui, sans-serif; color: var(--text);
           background: var(--bg); border-bottom: 1px solid var(--border);
+        }
+        .bar.in-stage {
+          position: static;
+          width: 100%;
+          flex: none;
+        }
+        .bar.doc-zoomed {
+          position: absolute;
+          top: 0;
+          left: 0;
+          right: 0;
         }
         .bar.dark {
           --bg: #1c1c1f; --text: #ececea; --muted: #9a9a96; --border: #2e2e33; --hover: #2c2c31;
@@ -296,15 +317,14 @@
           <span class="count"></span>
           <button class="step next" title="Next file" aria-label="Next file" disabled><span class="i i-next"></span></button>
         </span>
-      </div>
-      <div class="label"></div>`;
+      </div>`;
     const parsed = new DOMParser().parseFromString(markup, 'text/html');
     // The parser puts the leading <style> in <head>.
     root.append(...parsed.head.childNodes, ...parsed.body.childNodes);
     const $ = (sel) => root.querySelector(sel);
     let settings = DEFAULT_SETTINGS;
     const bar = $('.bar');
-    const label = $('.label');
+    const label = labelRoot.querySelector('.label');
     // Dark over Chrome's dark image, video and PDF viewers; else follow the system.
     const darkScheme = matchMedia('(prefers-color-scheme: dark)');
     const setTheme = () => {
@@ -335,7 +355,7 @@
     $('.kind').style.webkitMaskImage = KIND_ICONS[kind];
     // HTML pages have their own title; for everything else the file name reads best.
     $('.title').textContent = (/html/.test(type) && document.title) || fileName;
-    document.documentElement.appendChild(host);
+    document.documentElement.append(host, labelHost);
 
     // Page-level rules that make room for the bar, switched on by a class so
     // Chrome's own inline styles are left alone. Text pages are pushed down on
@@ -343,25 +363,68 @@
     const pageStyle = document.createElementNS(XHTML, 'style');
     pageStyle.textContent = `
       html.fn-bar-push { padding-top: ${BAR_HEIGHT}px !important; }
+      html.fn-bar-push.fn-doc-zoomed { position: relative !important; }
       /* Chrome's JSON view has a fixed "pretty-print" checkbox strip at the top. */
       html.fn-bar-push .json-formatter-container { top: ${BAR_HEIGHT}px !important; }
+      html.fn-bar-push.fn-doc-zoomed .json-formatter-container { position: absolute !important; top: ${BAR_HEIGHT}px !important; }
       body.fn-bar-fit { position: fixed !important; inset: ${BAR_HEIGHT}px 0 0 0 !important; height: auto !important; margin: 0 !important; overflow: auto; }
       /* Chrome fits images to the window; fit them to the space below the bar
          instead, unless zoomed in (Chrome then shows a zoom-out cursor). */
       body.fn-bar-fit > img:not([style*="zoom-out"]) { position: absolute; inset: 0; margin: auto; width: auto; height: auto; max-width: 100%; max-height: 100%; }
-      /* Chrome's video page only ever shrinks a video; in fullscreen it fills the
-         screen, like the player's own fullscreen. */
-      html.fn-fullscreen video { position: fixed !important; inset: 0 !important; width: 100% !important; height: 100% !important; max-width: none !important; max-height: none !important; margin: 0 !important; object-fit: contain; }
-      /* Zoomed with + / - / 1: a fixed width, scrolled in the page. Auto margins
-         in a flex body centre it while it's smaller than the window, and,
-         unlike centring, still let it scroll from its edge when it's larger. */
-      body:has(> img.fn-zoomed),
-      body:has(> video.fn-video-zoomed) { display: flex !important; }
+      /* Chrome's video page only ever shrinks a video; in standalone fullscreen it fills the screen. */
+      html.fn-fullscreen:not(.fn-sidebar-media) video { position: fixed !important; inset: 0 !important; width: 100% !important; height: 100% !important; max-width: none !important; max-height: none !important; margin: 0 !important; object-fit: contain; }
+      /* Zoomed with + / - / 1 in standalone pages: a fixed width, scrolled in the page. */
+      body:has(> img.fn-zoomed) { display: flex !important; }
       img.fn-zoomed { flex: none; width: var(--fn-zoom-width) !important; height: auto !important; max-width: none !important; max-height: none !important; position: static !important; margin: auto !important; }
-      video.fn-video-zoomed { flex: none; width: var(--fn-video-zoom) !important; height: auto !important; max-width: none !important; max-height: none !important; position: static !important; margin: auto !important; }
-      html.fn-doc-zoomed { overflow: auto !important; overscroll-behavior-x: contain !important; }
-      html.fn-ctrl-held embed,
-      html.fn-ctrl-held object { pointer-events: none !important; }
+      /* Unified split-view media stage for images & videos */
+      html.fn-sidebar-media, html.fn-sidebar-media body {
+        display: block !important;
+        height: 100% !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        overflow: hidden !important;
+      }
+      #fn-media-scroller {
+        position: fixed;
+        inset: 0;
+        overflow: hidden;
+        overscroll-behavior: contain;
+      }
+      #fn-media-stage {
+        display: flex;
+        flex-direction: column;
+        width: 100%;
+        height: 100%;
+        transform-origin: 0 0;
+      }
+      #fn-media-stage > [data-fn-ignore] {
+        flex: none;
+        width: 100%;
+      }
+      #fn-media-box {
+        position: relative;
+        flex: 1 1 0;
+        min-height: 0;
+        width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        overflow: hidden;
+      }
+      #fn-media-box img,
+      #fn-media-box video {
+        max-width: 100% !important;
+        max-height: 100% !important;
+        width: auto !important;
+        height: auto !important;
+        margin: 0 !important;
+        position: static !important;
+        display: block;
+      }
+      #fn-media-box img {
+        cursor: default !important;
+      }
+      html.fn-doc-zoomed { overflow: auto !important; overscroll-behavior: contain !important; }
       html.fn-embed-dark, html.fn-embed-dark body { background: #181a1b !important; color-scheme: dark !important; }
       html.fn-embed-dark embed,
       html.fn-embed-dark object { filter: invert(0.88) hue-rotate(180deg) contrast(0.96) brightness(1.04); }
@@ -488,6 +551,94 @@
       }
     }
 
+    let mediaScroller = null;
+    let mediaStage = null;
+    let mediaBox = null;
+    let stageZoom = 1;
+
+    function syncMediaStageSize() {
+      if (!mediaStage || !mediaScroller) return;
+      if (stageZoom === 1) {
+        mediaScroller.style.overflow = 'hidden';
+        mediaStage.style.width = '100%';
+        mediaStage.style.height = '100%';
+        mediaStage.style.removeProperty('zoom');
+      } else {
+        mediaScroller.style.overflow = 'auto';
+        mediaStage.style.width = `${innerWidth}px`;
+        mediaStage.style.height = `${innerHeight}px`;
+        mediaStage.style.zoom = String(stageZoom);
+      }
+    }
+
+    function focusVideo() {
+      if (!isVideo || isEditable(document.activeElement)) return;
+      const video = document.querySelector('video');
+      if (!video) return;
+      video.tabIndex = -1;
+      if (document.activeElement !== video) video.focus({ preventScroll: true });
+    }
+
+    function notifyViewerFocus() {
+      if (inSidebar && window.parent !== window) {
+        window.parent.postMessage({ type: 'fn-viewer-focus' }, '*');
+      }
+    }
+
+    bar.addEventListener('pointerdown', notifyViewerFocus, true);
+    bar.addEventListener('click', (e) => {
+      const btn = e.target.closest('button');
+      btn?.blur();
+      if (btn?.classList.contains('close-doc')) return;
+      focusVideo();
+    });
+    window.addEventListener('pointerdown', notifyViewerFocus, true);
+    document.addEventListener('click', () => {
+      if (isVideo && !isEditable(document.activeElement)) focusVideo();
+    });
+    window.addEventListener('focus', () => {
+      if (isVideo) focusVideo();
+    });
+
+    function initSidebarMediaStage() {
+      if (mediaStage || !inSidebar || !(isImage || isVideo)) return;
+      document.documentElement.classList.add('fn-sidebar-media');
+      mediaScroller = document.createElementNS(XHTML, 'div');
+      mediaScroller.id = 'fn-media-scroller';
+      mediaScroller.style.background = isImage ? '#0e0e0e' : '#000';
+      mediaStage = document.createElementNS(XHTML, 'div');
+      mediaStage.id = 'fn-media-stage';
+      mediaBox = document.createElementNS(XHTML, 'div');
+      mediaBox.id = 'fn-media-box';
+
+      const video = isVideo ? document.querySelector('video') : null;
+      const wasPlaying = video && !video.paused;
+      const nodes = [...document.body.childNodes].filter((n) => n !== host && n !== labelHost);
+      mediaStage.append(mediaBox);
+      mediaScroller.append(mediaStage);
+      document.body.append(mediaScroller);
+      for (const node of nodes) {
+        if (typeof mediaBox.moveBefore === 'function') mediaBox.moveBefore(node, null);
+        else mediaBox.append(node);
+      }
+      if (wasPlaying && video.paused) video.play().catch(() => {});
+
+      if (img) {
+        img.addEventListener(
+          'click',
+          (e) => {
+            if (!inSidebar) return;
+            e.preventDefault();
+            e.stopPropagation();
+          },
+          true
+        );
+      }
+      window.addEventListener('resize', syncMediaStageSize);
+      syncMediaStageSize();
+      if (isVideo && document.hasFocus()) focusVideo();
+    }
+
     // Whether the bar shows depends only on settings and how the file was opened,
     // so it's decided before the page is revealed. The position needs the folder
     // listing and fills in a moment later without moving anything.
@@ -499,8 +650,20 @@
       // In fullscreen it lies over the page instead of taking room.
       const inLayout = wanted && !fullscreen;
       bar.hidden = !(inLayout || (wanted && peek));
-      if (isMedia || hasEmbed) document.body?.classList.toggle('fn-bar-fit', inLayout);
-      else document.documentElement.classList.toggle('fn-bar-push', inLayout);
+      if (mediaStage) {
+        document.body?.classList.remove('fn-bar-fit');
+        const inStageBar = inLayout;
+        bar.classList.toggle('in-stage', inStageBar);
+        bar.classList.remove('doc-zoomed');
+        const targetParent = inStageBar ? mediaStage : document.documentElement;
+        if (host.parentNode !== targetParent) targetParent.prepend(host);
+        host.hidden = bar.hidden;
+      } else {
+        bar.classList.remove('in-stage');
+        bar.classList.toggle('doc-zoomed', inSidebar && docZoom !== 1 && !fullscreen);
+        if (isMedia || hasEmbed || isUnsupported) document.body?.classList.toggle('fn-bar-fit', inLayout);
+        else document.documentElement.classList.toggle('fn-bar-push', inLayout);
+      }
       document.documentElement.classList.toggle('fn-fullscreen', fullscreen);
       restLabel();
     }
@@ -514,7 +677,7 @@
 
     // Fullscreen is the browser window's, which, unlike page fullscreen, lasts
     // when moving to the next file. The background switches it and reports back.
-    const toggleFullscreen = () => chrome.runtime.sendMessage({ type: 'fullscreen', on: !fullscreen });
+    const toggleFullscreen = () => chrome.runtime.sendMessage({ type: 'fullscreen', on: !fullscreen, inSidebar });
 
     function setSlideshow(on, announce) {
       slideshow = on;
@@ -551,7 +714,7 @@
       flash('Slideshow finished');
     }
 
-    // The point under (ox, oy) stays put while zooming images.
+    // Standalone full-page image zoom (left unchanged for non-sidebar tabs).
     function setZoom(scale, ox = innerWidth / 2, oy = innerHeight / 2) {
       if (!img?.naturalWidth) return;
       const before = img.getBoundingClientRect();
@@ -568,52 +731,102 @@
 
     const zoomBy = (factor, ox, oy) => img && setZoom((zoom ?? img.getBoundingClientRect().width / img.naturalWidth) * factor, ox, oy);
 
-    function setDocZoom(scale, ox = innerWidth / 2, oy = innerHeight / 2) {
-      const prevZoom = docZoom;
-      docZoom = Math.min(5, Math.max(1, scale));
-      if (Math.abs(docZoom - 1) < 0.01) docZoom = 1;
-      if (docZoom === prevZoom) {
-        if (scale === 1) flash('100 %');
+    // Split-view media stage zoom (images & videos): 1.0x (Fit) minimum floor.
+    function maxMediaZoom() {
+      if (isImage && img?.naturalWidth) {
+        const curWidth = img.getBoundingClientRect().width / stageZoom;
+        if (curWidth > 0) return Math.max(16, (img.naturalWidth / curWidth) * 8);
+      }
+      return 8;
+    }
+
+    function setMediaZoom(scale, ox = innerWidth / 2, oy = innerHeight / 2) {
+      if (!mediaStage || !mediaScroller) return;
+      const prevZoom = stageZoom;
+      let nextZoom = Math.min(maxMediaZoom(), Math.max(1, scale));
+      if (Math.abs(nextZoom - 1) < 0.01) nextZoom = 1;
+      if (nextZoom === prevZoom) {
+        if (scale <= 1) flash('Fit to window');
         return;
       }
-      const syncDocZoomVar = () => {
-        document.documentElement.classList.toggle('fn-doc-zoomed', docZoom !== 1);
-        if (docZoom === 1) document.documentElement.style.removeProperty('--fn-doc-zoom');
-        else document.documentElement.style.setProperty('--fn-doc-zoom', String(docZoom));
-      };
-      const ratio = docZoom / prevZoom;
-      if (isVideo) {
-        const video = document.querySelector('video');
-        if (!video) return;
-        const before = video.getBoundingClientRect();
-        const fx = before.width ? (ox - before.left) / before.width : 0.5;
-        const fy = before.height ? (oy - before.top) / before.height : 0.5;
-        video.classList.toggle('fn-video-zoomed', docZoom !== 1);
-        if (docZoom !== 1) video.style.setProperty('--fn-video-zoom', `${Math.round(docZoom * 100)}%`);
-        else video.style.removeProperty('--fn-video-zoom');
-        const after = video.getBoundingClientRect();
-        const scroller = document.body.classList.contains('fn-bar-fit') ? document.body : document.scrollingElement;
-        scroller.scrollBy({ left: after.left + fx * after.width - ox, top: after.top + fy * after.height - oy, behavior: 'instant' });
-      } else if (hasEmbed || document.body) {
-        const target = hasEmbed ? document.querySelector('embed, object') : document.body;
-        if (!target) return;
-        const scroller = hasEmbed && document.body.classList.contains('fn-bar-fit') ? document.body : document.scrollingElement;
-        const before = target.getBoundingClientRect();
-        const dx = (ox - before.left) * (ratio - 1);
-        const dy = (oy - before.top) * (ratio - 1);
-        syncDocZoomVar();
-        if (docZoom === 1) {
-          target.style.removeProperty('transform');
-          target.style.removeProperty('transform-origin');
-          target.style.removeProperty('will-change');
+      const prevLeft = mediaScroller.scrollLeft;
+      const prevTop = mediaScroller.scrollTop;
+      stageZoom = nextZoom;
+      syncMediaStageSize();
+      if (stageZoom === 1) {
+        mediaScroller.scrollLeft = 0;
+        mediaScroller.scrollTop = 0;
+        flash('Fit to window');
+      } else {
+        const ratio = stageZoom / prevZoom;
+        mediaScroller.scrollLeft = Math.max(0, (prevLeft + ox) * ratio - ox);
+        mediaScroller.scrollTop = Math.max(0, (prevTop + oy) * ratio - oy);
+        if (isImage && img?.naturalWidth) {
+          const pct = Math.round((img.getBoundingClientRect().width / img.naturalWidth) * 100);
+          flash(`${pct} %`);
         } else {
-          target.style.transformOrigin = '0 0';
-          target.style.transform = `scale(${docZoom})`;
-          target.style.willChange = 'transform';
+          flash(`${Math.round(stageZoom * 100)} %`);
         }
-        scroller.scrollBy({ left: dx, top: dy, behavior: 'instant' });
-        if (docZoom === 1) scroller.scrollLeft = 0;
       }
+    }
+
+    const zoomMediaBy = (factor, ox, oy) => setMediaZoom(stageZoom * factor, ox, oy);
+
+    function setMediaActualSize() {
+      if (!img?.naturalWidth) return;
+      const fitW = img.getBoundingClientRect().width / stageZoom;
+      if (!fitW) return;
+      setMediaZoom(Math.max(1, img.naturalWidth / fitW));
+    }
+
+    function findZoomAnchor(ox, oy) {
+      if (document.caretRangeFromPoint) {
+        const range = document.caretRangeFromPoint(ox, oy);
+        if (range && !host.contains(range.startContainer) && !labelHost.contains(range.startContainer)) {
+          const rect = range.getBoundingClientRect();
+          if (rect && rect.height > 0 && rect.height < innerHeight) return { node: range, rect };
+        }
+      }
+      const el = document.elementFromPoint(ox, oy);
+      if (el && el !== document.documentElement && el !== document.body && !host.contains(el) && !labelHost.contains(el)) {
+        const rect = el.getBoundingClientRect();
+        if (rect && rect.height > 0) return { node: el, rect };
+      }
+      return null;
+    }
+
+    // Split-view document reflow zoom (CSS zoom, 100% minimum).
+    function setDocZoom(scale, ox = innerWidth / 2, oy = innerHeight / 2) {
+      if (hasEmbed || isUnsupported) return;
+      const prevZoom = docZoom;
+      let nextZoom = Math.min(5, Math.max(1, scale));
+      if (Math.abs(nextZoom - 1) < 0.01) nextZoom = 1;
+      if (nextZoom === prevZoom) {
+        if (scale <= 1) flash('100 %');
+        return;
+      }
+      const scroller = document.scrollingElement || document.documentElement;
+      const prevLeft = scroller.scrollLeft;
+      const prevTop = scroller.scrollTop;
+      const anchor = findZoomAnchor(ox, oy);
+      const fy = anchor && anchor.rect.height > 0 ? (oy - anchor.rect.top) / anchor.rect.height : 0;
+
+      docZoom = nextZoom;
+      document.documentElement.classList.toggle('fn-doc-zoomed', docZoom !== 1);
+      bar.classList.toggle('doc-zoomed', inSidebar && docZoom !== 1 && !fullscreen);
+      if (docZoom === 1) document.documentElement.style.removeProperty('zoom');
+      else document.documentElement.style.zoom = String(docZoom);
+
+      const ratio = docZoom / prevZoom;
+      const nextLeft = Math.max(0, (prevLeft + ox) * ratio - ox);
+      let nextTop = Math.max(0, (prevTop + oy) * ratio - oy);
+      if (anchor) {
+        const afterRect = anchor.node.getBoundingClientRect();
+        if (afterRect && afterRect.height > 0) {
+          nextTop = Math.max(0, scroller.scrollTop + (afterRect.top + fy * afterRect.height - oy));
+        }
+      }
+      scroller.scrollTo({ left: nextLeft, top: nextTop, behavior: 'instant' });
       flash(`${Math.round(docZoom * 100)} %`);
     }
 
@@ -625,45 +838,23 @@
       pinchRaf = 0;
       const factor = pendingPinchFactor;
       pendingPinchFactor = 1;
-      if (!inSidebar || factor === 1) return;
-      if (isImage) zoomBy(factor, pendingPinchX, pendingPinchY);
+      if (!inSidebar || hasEmbed || isUnsupported || factor === 1) return;
+      if (isImage || isVideo) zoomMediaBy(factor, pendingPinchX, pendingPinchY);
       else setDocZoom(docZoom * factor, pendingPinchX, pendingPinchY);
     }
 
     function applyPinchFactor(factor, ox, oy) {
-      if (!inSidebar) return;
+      if (!inSidebar || hasEmbed || isUnsupported) return;
       pendingPinchFactor *= factor;
       pendingPinchX = ox;
       pendingPinchY = oy;
       if (!pinchRaf) pinchRaf = requestAnimationFrame(flushPinchZoom);
     }
 
-    if (inSidebar && hasEmbed) {
-      const setCtrlHeld = (held) => document.documentElement.classList.toggle('fn-ctrl-held', held);
-      window.addEventListener('keydown', (e) => { if (e.key === 'Control') setCtrlHeld(true); }, true);
-      window.addEventListener('keyup', (e) => { if (e.key === 'Control') setCtrlHeld(false); }, true);
-      window.addEventListener('blur', () => setCtrlHeld(false));
-      document.addEventListener('visibilitychange', () => { if (document.hidden) setCtrlHeld(false); });
-      window.addEventListener('message', (e) => {
-        const data = e.data;
-        if (!data || typeof data !== 'object') return;
-        if (data.type === 'fn-embed-zoom-reset') {
-          setDocZoom(1);
-          return;
-        }
-        if (data.type !== 'fn-embed-pinch' || typeof data.factor !== 'number' || !Number.isFinite(data.factor)) return;
-        const embedEl = document.querySelector('embed, object');
-        const rect = embedEl ? embedEl.getBoundingClientRect() : null;
-        const ox = rect && typeof data.clientX === 'number' ? rect.left + data.clientX * docZoom : innerWidth / 2;
-        const oy = rect && typeof data.clientY === 'number' ? rect.top + data.clientY * docZoom : innerHeight / 2;
-        applyPinchFactor(data.factor, ox, oy);
-      });
-    }
-
     window.addEventListener(
       'wheel',
       (e) => {
-        if (!inSidebar || !e.ctrlKey) return;
+        if (!inSidebar || hasEmbed || isUnsupported || !e.ctrlKey) return;
         e.preventDefault();
         applyPinchFactor(Math.exp(-e.deltaY * 0.006), e.clientX, e.clientY);
       },
@@ -674,7 +865,7 @@
     window.addEventListener(
       'touchstart',
       (e) => {
-        if (!inSidebar || e.touches.length !== 2) {
+        if (!inSidebar || hasEmbed || isUnsupported || e.touches.length !== 2) {
           pinchDist = null;
           return;
         }
@@ -686,7 +877,7 @@
     window.addEventListener(
       'touchmove',
       (e) => {
-        if (!inSidebar || e.touches.length !== 2 || !pinchDist) return;
+        if (!inSidebar || hasEmbed || isUnsupported || e.touches.length !== 2 || !pinchDist) return;
         const [a, b] = e.touches;
         const nextDist = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
         if (!nextDist) return;
@@ -728,6 +919,7 @@
         parentPalette = state?.parentPalette || null;
         fullscreen = !!state?.fullscreen;
         slideshow = !!state?.slideshow;
+        initSidebarMediaStage();
         updateBar();
         scheduleSlide();
       })

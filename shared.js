@@ -60,9 +60,21 @@ function kindOf(name) {
 const VIEWER_PAGE = 'viewer.html';
 const PLAYER_PAGE = 'player.html';
 
+const NON_PREVIEWABLE_EXTS = new Set([
+  'zip', 'tar', 'gz', 'tgz', 'bz2', 'xz', 'zst', '7z', 'rar', 'cab', 'lz', 'lz4',
+  'exe', 'msi', 'dmg', 'pkg', 'deb', 'rpm', 'appimage', 'apk', 'ipa', 'bat', 'cmd', 'com',
+  'iso', 'img', 'bin', 'cue', 'vmdk', 'vdi', 'qcow2',
+  'dll', 'so', 'dylib', 'o', 'a', 'lib', 'class', 'pyc', 'pyo', 'wasm',
+  'odt', 'ods', 'odp', 'rtf', 'pages', 'numbers', 'key',
+  'psd', 'ai', 'eps', 'sketch', 'fig', 'xd', 'blend', 'fbx', 'obj', 'stl', 'glb', 'gltf',
+  'ttf', 'otf', 'woff', 'woff2', 'eot',
+  'db', 'sqlite', 'sqlite3', 'mdb', 'accdb', 'parquet', 'arrow', 'feather', 'pkl', 'pickle', 'pt', 'pth', 'safetensors', 'onnx', 'gguf',
+]);
+
 const isMarkdown = (name) => MARKDOWN_EXTS.includes(extOf(name));
 const isNotebook = (name) => NOTEBOOK_EXTS.includes(extOf(name));
 const codeLanguageOf = (name) => CODE_LANGUAGES[extOf(name)] || null;
+const isNonPreviewable = (name) => NON_PREVIEWABLE_EXTS.has(extOf(name));
 
 // The URL to show a file at: the file itself, the viewer for Markdown, notebooks,
 // Python/GenAI text formats and formats Chrome would download, or the music player.
@@ -74,6 +86,18 @@ function openUrl(fileUrl, settings = DEFAULT_SETTINGS) {
     : VIEWER_EXTS.includes(ext) || VIEWER_VIDEO_EXTS.includes(ext) || isMarkdown(name) || isNotebook(name) || ext in CODE_LANGUAGES ? VIEWER_PAGE
     : null;
   return page ? `${chrome.runtime.getURL(page)}?file=${encodeURIComponent(fileUrl)}` : fileUrl;
+}
+
+// In split-view (sidebar mode), keep Chrome-playable videos (.mp4, .webm, etc.)
+// on their native file:// URL so third-party extensions (e.g. Video Speed
+// Controller) can inject into them, while routing non-previewable files to an
+// inline fallback card.
+function openSidebarUrl(fileUrl, settings = DEFAULT_SETTINGS) {
+  const name = decodeURIComponent(new URL(fileUrl).pathname.split('/').pop());
+  if (isNonPreviewable(name)) {
+    return `${chrome.runtime.getURL(VIEWER_PAGE)}?file=${encodeURIComponent(fileUrl)}&unsupported=1`;
+  }
+  return openUrl(fileUrl, settings);
 }
 
 // The file a tab shows, also when that's the viewer or the music player.

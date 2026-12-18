@@ -409,30 +409,41 @@ chrome.storage.onChanged.addListener(async (_changes, area) => {
 if (window.top !== window) {
   let playerZoom = 1;
   let pendingFactor = 1;
+  let pendingOx = innerWidth / 2;
+  let pendingOy = innerHeight / 2;
   let zoomRaf = 0;
-  const mainEl = document.querySelector('main');
-  const setPlayerZoom = (scale) => {
-    playerZoom = Math.min(4, Math.max(1, scale));
-    if (Math.abs(playerZoom - 1) < 0.01) playerZoom = 1;
-    if (!mainEl) return;
-    if (playerZoom === 1) {
-      mainEl.style.removeProperty('transform');
-      mainEl.style.removeProperty('transform-origin');
-      mainEl.style.removeProperty('will-change');
-    } else {
-      mainEl.style.transformOrigin = 'top center';
-      mainEl.style.transform = `scale(${playerZoom})`;
-      mainEl.style.willChange = 'transform';
-    }
+  const setPlayerZoom = (scale, ox = innerWidth / 2, oy = innerHeight / 2) => {
+    const prevZoom = playerZoom;
+    let nextZoom = Math.min(5, Math.max(1, scale));
+    if (Math.abs(nextZoom - 1) < 0.01) nextZoom = 1;
+    if (nextZoom === prevZoom) return;
+
+    const scroller = document.scrollingElement || document.documentElement;
+    const prevLeft = scroller.scrollLeft;
+    const prevTop = scroller.scrollTop;
+
+    playerZoom = nextZoom;
+    document.documentElement.classList.toggle('fn-doc-zoomed', playerZoom !== 1);
+    if (playerZoom === 1) document.documentElement.style.removeProperty('zoom');
+    else document.documentElement.style.zoom = String(playerZoom);
+
+    const ratio = playerZoom / prevZoom;
+    scroller.scrollTo({
+      left: Math.max(0, (prevLeft + ox) * ratio - ox),
+      top: Math.max(0, (prevTop + oy) * ratio - oy),
+      behavior: 'instant',
+    });
   };
-  const queueZoom = (factor) => {
+  const queueZoom = (factor, ox, oy) => {
     pendingFactor *= factor;
+    pendingOx = ox;
+    pendingOy = oy;
     if (zoomRaf) return;
     zoomRaf = requestAnimationFrame(() => {
       zoomRaf = 0;
       const f = pendingFactor;
       pendingFactor = 1;
-      if (f !== 1) setPlayerZoom(playerZoom * f);
+      if (f !== 1) setPlayerZoom(playerZoom * f, pendingOx, pendingOy);
     });
   };
   window.addEventListener(
@@ -440,7 +451,7 @@ if (window.top !== window) {
     (e) => {
       if (!e.ctrlKey) return;
       e.preventDefault();
-      queueZoom(Math.exp(-e.deltaY * 0.006));
+      queueZoom(Math.exp(-e.deltaY * 0.006), e.clientX, e.clientY);
     },
     { passive: false, capture: true }
   );
@@ -456,7 +467,7 @@ if (window.top !== window) {
     const nextDist = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
     if (!nextDist) return;
     e.preventDefault();
-    queueZoom(nextDist / pinchDist);
+    queueZoom(nextDist / pinchDist, (a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2);
     pinchDist = nextDist;
   }, { passive: false, capture: true });
   const clearPinch = (e) => { if (e.touches.length < 2) pinchDist = null; };
